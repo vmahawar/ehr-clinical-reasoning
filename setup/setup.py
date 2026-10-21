@@ -14,8 +14,16 @@ import os
 import yaml
 import inspect
 
+# ── Project paths (resolved from this file, not the caller's cwd) ──
+# Layout:  <project>/setup/setup.py, <project>/config/config.yaml,
+#          <project>/notebooks/<2..8 notebooks>, <project>/1.Environment-Setup
+# so notebooks work from any sub-folder of the project.
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+NOTEBOOKS_PATH = os.path.join(PROJECT_ROOT, "notebooks")
+
 # ── Config path resolution ─────────────────────────────────
 _CONFIG_CANDIDATES = [
+    os.path.join(PROJECT_ROOT, "config", "config.yaml"),
     os.path.join(os.getcwd(), "config", "config.yaml"),
 ]
 
@@ -74,7 +82,7 @@ def init():
     # Bundled dataset folder (travels with the code; seeded into the volume).
     # Resolved relative to the project root (parent of this setup/ folder)
     # so it works regardless of the notebook's working directory.
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    project_root = PROJECT_ROOT
     ds_rel = cfg.get("dataset_path", "dataset/fhir")
     dataset_path = ds_rel if os.path.isabs(ds_rel) else os.path.join(project_root, ds_rel)
 
@@ -127,8 +135,13 @@ def init():
         "SILVER": f"{catalog}.{_silver}",
         "GOLD": f"{catalog}.{_gold}",
         "catalog_schema": f"{catalog}.{_target}",
-        "BASE_PATH": pipe.get("base_path", os.getcwd()),
-        "base_path": pipe.get("base_path", os.getcwd()),
+        # Project root (config/, setup/, clinfit-agent/, experiment/ live here)
+        "PROJECT_ROOT": PROJECT_ROOT,
+        "BASE_PATH": pipe.get("base_path", PROJECT_ROOT),
+        "base_path": pipe.get("base_path", PROJECT_ROOT),
+        # Folder holding the pipeline notebooks (2..8) used as job tasks
+        "NOTEBOOKS_PATH": pipe.get("notebooks_path", NOTEBOOKS_PATH),
+        "CONFIG_PATH": _find_config_path(),
         "JOB_NAME": pipe.get("job_name", "MIMIC-IV Medallion Pipeline"),
         "job_name": pipe.get("job_name", "MIMIC-IV Medallion Pipeline"),
         "SKIP_EDA": pipe.get("skip_eda", False),

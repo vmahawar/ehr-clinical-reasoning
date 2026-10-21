@@ -1,0 +1,8 @@
+# MLflow experiments (created by config experiment_name "experiment/clinfit-agent-experiment").
+# Experiments are workspace assets that Git folders cannot track.
+experiment/
+
+# Python / notebook artifacts
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

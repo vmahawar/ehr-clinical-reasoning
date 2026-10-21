@@ -1,0 +1,7 @@
+# Python libraries for MIMIC-IV Medallion Pipeline notebooks
+# Install with: %pip install -r /Workspace/.../setup/requirements.txt -q
+
+pyyaml>=6.0
+seaborn>=0.12
+matplotlib>=3.7
+databricks-sdk>=0.30

@@ -1,0 +1,11 @@
+env:
+  - name: SERVING_ENDPOINT_NAME
+    valueFrom: serving-endpoint
+  - name: MLFLOW_EXPERIMENT_ID
+    valueFrom: app-experiment
+  - name: MIMIC_GOLD_SCHEMA
+    valueFrom: gold-table-patient-overview
+  - name: WAREHOUSE_ID
+    valueFrom: sql-warehouse
+
+command: ["uv", "run", "start-server"]

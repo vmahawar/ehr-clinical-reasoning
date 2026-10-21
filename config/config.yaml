@@ -1,0 +1,51 @@
+# MIMIC-IV Medallion Pipeline Configuration
+# ============================================================
+# Update these values when deploying to a new environment
+# (e.g., Databricks Academy, different workspace)
+
+# ── Unity Catalog ──────────────────────────────────────────
+catalog: healthcare
+
+# ── Schema names (just schema, catalog is prepended in code) ─
+schemas:
+  raw: mimic_iv_raw
+  bronze: mimic_iv_bronze
+  silver: mimic_iv_silver
+  gold: mimic_iv_gold
+
+# ── Raw data source (auto-derived: /Volumes/<catalog>/<raw_schema>/fhir/) ─
+# volume_path: "/Volumes/healthcare/mimic_iv_raw/fhir/"
+
+# ── Bundled dataset (travels with the code) ────────────────
+# MIMIC-IV demo FHIR ndjson.gz files shipped in the project folder.
+# Relative to the project root; auto-seeded into volume_path during
+# environment setup, so a new workspace needs no manual upload.
+dataset_path: dataset/fhir
+
+# ── SQL Warehouse (auto-detected if omitted) ───────────────
+# Uncomment and set to override auto-detection (uses first available warehouse):
+# warehouse_id: "<your-warehouse-id>"
+
+# ── AI Gateway model service ───────────────────────
+# system.ai services are Databricks-owned — a NEW app can no longer be granted
+# EXECUTE on them (requires MANAGE, unobtainable for users). We route through
+# our own model service, which we own (full MANAGE → attachable to the app).
+# Full name is derived: {catalog}.{model_service_schema}.{model_service_name}
+model_service_schema: agent_services
+model_service_name: clinfit_agent_llm
+
+# ── ClinFit-Agent Databricks App ─────────────────────
+# Created/deployed by 6.Agent-App-Create-Deploy via the
+# Python SDK (the Databricks CLI is not supported from notebook
+# shells). App name must be workspace-unique.
+app_name: clinfit-agent
+
+# ── MLflow experiment ─────────────────────────────────────
+experiment_name: "experiment/clinfit-agent-experiment"
+
+# ── Pipeline run settings ────────────────────────────────
+pipeline:
+  job_name: "clinfit-agent-end-to-end-pipeline"
+  # base_path defaults to os.getcwd() if omitted
+  skip_eda: false        # Set true to skip EDA on re-runs
+  timeout_seconds: 1200  # Per-step timeout for child notebooks

@@ -11,7 +11,7 @@
 # MAGIC - **One row per prompt** (`row_type = 'prompt'`) — input query, agent response, expected vs. used tools, per-scorer scores, latency (s), throughput (chars/s and tokens/s), and token counts.
 # MAGIC - **One run-summary row** (`row_type = 'run_summary'`) — all aggregate MLflow metrics plus mean latency / throughput.
 # MAGIC
-# MAGIC This table powers `5.Agent-Intelligence-Dashboard` (the AI/BI dashboard used in the thesis).
+# MAGIC This table powers `5.Create-Dashboard` (the AI/BI dashboard used in the thesis).
 # MAGIC
 # MAGIC ### Scorer Suite
 # MAGIC
@@ -57,14 +57,20 @@ _auth = _ws.config.authenticate()
 _host = _ws.config.host.rstrip("/")
 _LLM_URL = f"{_host}/ai-gateway/mlflow/v1/chat/completions"
 MODEL = "system.ai.llama-4-maverick"
-# Schemas from config.yaml (fall back to the anchored defaults if setup/ is not importable)
+# Schemas + table names from config.yaml (fall back to the anchored defaults
+# if setup/ is not importable). setup/ lives one level up from notebooks/.
 try:
+    import sys as _sys
+    if "setup" not in _sys.modules:
+        _sys.path.insert(0, "../setup")
     from setup import _load_config as _cfg
     _cfgd = _cfg()
     GOLD = f"{_cfgd['catalog']}.{_cfgd['schemas']['gold']}"      # gold tables
     TOOLS = f"{_cfgd['catalog']}.{_cfgd['schemas']['tools']}"   # UC tool functions
+    AGENT_EVAL_LOG = _cfgd.get("tables", {}).get("agent_eval_log", "clinfit_agent_log")
 except Exception:
     GOLD, TOOLS = "healthcare.clinfit_agent_gold", "healthcare.clinfit_agent_tools"
+    AGENT_EVAL_LOG = "clinfit_agent_log"
 
 def _llm_chat(messages):
     """Call the LLM via Databricks AI Gateway and return the content string."""
@@ -463,7 +469,7 @@ print(f"Run ID: {result.run_id}")
 # MAGIC * **One row per prompt** (`row_type = 'prompt'`) — input query, agent response, expected vs. used tools, per-scorer scores, latency (s), throughput (chars/s, tokens/s), and token counts.
 # MAGIC * **One run-summary row** (`row_type = 'run_summary'`) — all aggregate MLflow metrics plus mean latency / throughput.
 # MAGIC
-# MAGIC The table itself is **created by the medallion pipeline's setup SQL** as part of the gold layer (with its full schema); this notebook only appends to it. It is consumed by `5.Agent-Intelligence-Dashboard` (AI/BI dashboard) and provides thesis-ready reporting of agent quality and performance.
+# MAGIC The table itself is **created by the medallion pipeline's setup SQL** as part of the gold layer (with its full schema); this notebook only appends to it. It is consumed by `5.Create-Dashboard` (AI/BI dashboard) and provides thesis-ready reporting of agent quality and performance.
 
 # COMMAND ----------
 
@@ -472,14 +478,14 @@ print(f"Run ID: {result.run_id}")
 # Log evaluation to {GOLD}.{AGENT_EVAL_LOG}
 # ============================================================
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pyspark.sql.types import (
     StructType, StructField, StringType, IntegerType, DoubleType,
     BooleanType, TimestampType, ArrayType,
 )
 
 LOG_TABLE = f"{GOLD}.{AGENT_EVAL_LOG}"   # tables.agent_eval_log from config.yaml, created by the pipeline setup SQL
-RUN_TS = datetime.utcnow()
+RUN_TS = datetime.now(timezone.utc)
 
 # --- 1. The log table is owned by 0.Environment-Setup ------------------
 # (created with its full schema as part of the gold layer). This notebook
@@ -503,6 +509,12 @@ def _as_float(v):
     inner = getattr(v, "value", v)  # mlflow Feedback -> .value
     if isinstance(inner, bool):
         return 1.0 if inner else 0.0
+    if isinstance(inner, str):  # judge scorers emit categorical 'yes'/'no'
+        s = inner.strip().lower()
+        if s in ("yes", "true"):
+            return 1.0
+        if s in ("no", "false"):
+            return 0.0
     try:
         return float(inner)
     except (TypeError, ValueError):
@@ -541,9 +553,9 @@ def _scores_from_record(rec):
                     scores[k] = f
     return scores
 
-examples = result.evaluated_examples
-if hasattr(examples, "toPandas"):  # Spark DF -> pandas
-    examples = examples.toPandas()
+examples = result.result_df  # pandas DF, one row per evaluated example
+if examples is None:         # no traces -> nothing to log per prompt
+    examples = []
 records = (examples.to_dict(orient="records") if hasattr(examples, "to_dict")
            else list(examples))
 print(f"Evaluated examples: {len(records)}")
@@ -570,7 +582,7 @@ def _empty_stats(query):
 
 prompt_rows = []
 for i, rec in enumerate(records):
-    inp = rec.get("inputs") if hasattr(rec, "get") else getattr(rec, "inputs", None)
+    inp = rec.get("request") if hasattr(rec, "get") else getattr(rec, "request", None)
     query = (inp.get("query") if isinstance(inp, dict)
              else (inp if isinstance(inp, str) else None))
     # Stats captured by the instrumented predict_fn (exact match, else by order)
@@ -675,7 +687,9 @@ def _cast(v, kind):
         return int(v)
     if kind == "float":
         return float(v)
-    return bool(v)
+    if kind == "bool":
+        return bool(v)
+    return v  # strings, datetimes, and arrays pass through unchanged
 
 all_rows = [run_summary] + prompt_rows
 data = [tuple(_cast(r.get(c), _KINDS.get(c)) for c in COLS) for r in all_rows]
@@ -712,7 +726,7 @@ if hasattr(result, "tables") and result.tables:
         display(df)
 else:
     # Fallback: show the eval results DataFrame
-    display(result.evaluated_examples)
+    display(result.result_df)
 
 # COMMAND ----------
 

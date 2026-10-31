@@ -55,8 +55,9 @@ model_service_name: "{app_name_underscore}_llm"  # clinfit_agent_llm
 
 # ── Agent Intelligence Dashboard ──────────────────────
 # AI/BI dashboard made available by 5.Agent-Intelligence-Dashboard
-# (reused/verified if present; recreated from the bundled definition
-# file if missing, e.g. on a fresh workspace).
+# (updated in place if present — the definition is re-rendered from the
+# config-driven template (definition_path with .template.json) on every
+# run; created from that definition if missing, e.g. on a fresh workspace).
 # The dashboard NAME is not configured — it is derived from app_name
 # above: <app_name>-dashboard (e.g. clinfit-agent-dashboard).
 dashboard:

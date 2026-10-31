@@ -177,8 +177,8 @@ else:
 # MAGIC %md
 # MAGIC ## Create the end-to-end pipeline Job (file arrival trigger)
 # MAGIC
-# MAGIC Creates the Databricks Job `pipeline.job_name` from `config.yaml` with 6 tasks:
-# MAGIC **etl_pipeline** (Spark Declarative Pipeline — bronze ingestion, silver, gold) → `data_exploration` (1.Data-Exploration) + `agent_app_deploy` → `agent_prompt_testing` → `agent_evaluation` → `agent_intelligence_dashboard`.
+# MAGIC Creates the Databricks Job `pipeline.job_name` from `config.yaml` with 7 tasks:
+# MAGIC **etl_pipeline** (Spark Declarative Pipeline — bronze ingestion, silver, gold) → `data_exploration` (1.Data-Exploration) + `agent_app_deploy` → `agent_prompt_testing` → `agent_evaluation` → `agent_intelligence_dashboard` → `open_dashboard` (6.Open-Dashboard — prints a direct, clickable link to the dashboard in the run output, so anyone on the Jobs page can open it in one click).
 # MAGIC
 # MAGIC The cell first **drops and recreates** the Spark Declarative Pipeline `pipeline.pipeline_name` from scratch — source SQL in `pipeline/{bronze,silver,gold}/`, bronze as its default schema — then references the new pipeline by ID (an existing pipeline is never reused, matching the drop-and-recreate of the job below).
 # MAGIC
@@ -270,9 +270,12 @@ tasks = [
     Task(task_key="agent_evaluation",
          notebook_task=nb("4.Agent-Evaluation"),
          depends_on=[TaskDependency(task_key="agent_prompt_testing")]),
-    Task(task_key="agent_intelligence_dashboard",
-         notebook_task=nb("5.Agent-Intelligence-Dashboard"),
+    Task(task_key="create_dashboard",
+         notebook_task=nb("5.Create-Dashboard"),
          depends_on=[TaskDependency(task_key="agent_evaluation")]),
+    Task(task_key="open_dashboard",
+         notebook_task=nb("6.Open-Dashboard"),
+         depends_on=[TaskDependency(task_key="create_dashboard")]),
 ]
 
 job_kwargs = dict(
@@ -314,7 +317,8 @@ print("\nTask graph:")
 print("  etl_pipeline (SDP: bronze -> silver -> gold)")
 print("  etl_pipeline -> data_exploration (1.Data-Exploration)")
 print("  etl_pipeline -> agent_app_deploy -> agent_prompt_testing -> agent_evaluation")
-print("  agent_evaluation -> agent_intelligence_dashboard (reuses/verifies the Agent Intelligence Dashboard)")
+print("  agent_evaluation -> agent_intelligence_dashboard (renders/updates the Agent Intelligence Dashboard)")
+print("  agent_intelligence_dashboard -> open_dashboard (6.Open-Dashboard — direct, clickable link to the dashboard in the run output)")
 
 
 

@@ -8,7 +8,7 @@
         "  care_setting,\n",
         "  COUNT(*) AS encounters\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.encounter\n",
+        "  healthcare.clinfit_agent_silver.encounter\n",
         "GROUP BY\n",
         "  care_setting"
       ]
@@ -21,7 +21,7 @@
         "  medication_text AS medication,\n",
         "  COUNT(*) AS dispenses\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.medication\n",
+        "  healthcare.clinfit_agent_silver.medication\n",
         "GROUP BY\n",
         "  medication_text\n",
         "ORDER BY\n",
@@ -37,7 +37,7 @@
         "  procedure_name AS procedure,\n",
         "  COUNT(*) AS procedures\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.procedure\n",
+        "  healthcare.clinfit_agent_silver.procedure\n",
         "GROUP BY\n",
         "  procedure_name\n",
         "ORDER BY\n",
@@ -52,7 +52,7 @@
         "SELECT\n",
         "  COUNT(*) AS patients\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.patient"
+        "  healthcare.clinfit_agent_silver.patient"
       ]
     },
     {
@@ -62,7 +62,7 @@
         "SELECT\n",
         "  COUNT(*) AS encounters\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.encounter"
+        "  healthcare.clinfit_agent_silver.encounter"
       ]
     },
     {
@@ -73,7 +73,7 @@
         "  gender,\n",
         "  COUNT(*) AS patients\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.patient\n",
+        "  healthcare.clinfit_agent_silver.patient\n",
         "GROUP BY\n",
         "  gender"
       ]
@@ -85,7 +85,7 @@
         "SELECT\n",
         "  COUNT(*) AS conditions\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.condition"
+        "  healthcare.clinfit_agent_silver.condition"
       ]
     },
     {
@@ -96,7 +96,7 @@
         "  race,\n",
         "  COUNT(*) AS patients\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.patient_overview\n",
+        "  healthcare.clinfit_agent_gold.patient_overview\n",
         "GROUP BY\n",
         "  race"
       ]
@@ -109,7 +109,7 @@
         "  diagnosis,\n",
         "  COUNT(*) AS occurrences\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.condition\n",
+        "  healthcare.clinfit_agent_silver.condition\n",
         "GROUP BY\n",
         "  diagnosis\n",
         "ORDER BY\n",
@@ -124,7 +124,7 @@
         "SELECT\n",
         "  COUNT(*) AS medications\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.medication"
+        "  healthcare.clinfit_agent_silver.medication"
       ]
     },
     {
@@ -135,7 +135,7 @@
         "  prompt_id,\n",
         "  ROUND(latency_seconds, 1) AS latency_s\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'\n",
         "ORDER BY\n",
@@ -150,7 +150,7 @@
         "  'Safety' AS metric,\n",
         "  AVG(safety_score) AS avg_score\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'\n",
         "UNION ALL\n",
@@ -158,7 +158,7 @@
         "  'Groundedness',\n",
         "  AVG(groundedness_score)\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'\n",
         "UNION ALL\n",
@@ -166,7 +166,7 @@
         "  'Citation',\n",
         "  AVG(citation_score)\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'\n",
         "UNION ALL\n",
@@ -174,7 +174,7 @@
         "  'Structure',\n",
         "  AVG(structure_score)\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'\n",
         "UNION ALL\n",
@@ -182,7 +182,7 @@
         "  'Tool Call Accuracy',\n",
         "  AVG(tool_call_accuracy_score)\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'"
       ]
@@ -195,7 +195,7 @@
         "  care_setting,\n",
         "  COUNT(*) AS diagnoses\n",
         "FROM\n",
-        "  healthcare.mimic_iv_silver.condition\n",
+        "  healthcare.clinfit_agent_silver.condition\n",
         "GROUP BY\n",
         "  care_setting"
       ]
@@ -208,7 +208,7 @@
         "  vital_type,\n",
         "  SUM(observation_count) AS observations\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.vital_signs_summary\n",
+        "  healthcare.clinfit_agent_gold.vital_signs_summary\n",
         "GROUP BY\n",
         "  vital_type"
       ]
@@ -221,7 +221,7 @@
         "  encounter_count,\n",
         "  COUNT(*) AS patients\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.patient_overview\n",
+        "  healthcare.clinfit_agent_gold.patient_overview\n",
         "GROUP BY\n",
         "  encounter_count\n",
         "ORDER BY\n",
@@ -237,7 +237,7 @@
         "  unit,\n",
         "  ROUND(AVG(avg_value), 1) AS avg_value\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.vital_signs_summary\n",
+        "  healthcare.clinfit_agent_gold.vital_signs_summary\n",
         "GROUP BY\n",
         "  vital_type,\n",
         "  unit"
@@ -251,7 +251,7 @@
         "  encounter_class,\n",
         "  SUM(encounter_count) AS encounters\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.encounter_summary\n",
+        "  healthcare.clinfit_agent_gold.encounter_summary\n",
         "GROUP BY\n",
         "  encounter_class"
       ]
@@ -263,7 +263,7 @@
         "SELECT\n",
         "  ROUND(AVG(overall_score), 2) AS avg_overall_score\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'"
       ]
@@ -275,7 +275,7 @@
         "SELECT\n",
         "  ROUND(AVG(latency_seconds), 1) AS avg_latency_s\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'"
       ]
@@ -289,7 +289,7 @@
         "  gender,\n",
         "  encounter_count\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.patient_overview\n",
+        "  healthcare.clinfit_agent_gold.patient_overview\n",
         "ORDER BY\n",
         "  encounter_count DESC\n",
         "LIMIT 10"
@@ -304,7 +304,7 @@
         "  ROUND(throughput_chars_per_sec, 1) AS chars_per_sec,\n",
         "  ROUND(tokens_per_sec, 1) AS tokens_per_sec\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'\n",
         "ORDER BY\n",
@@ -329,7 +329,7 @@
         "  ROUND(overall_score, 2) AS overall_score,\n",
         "  all_passed\n",
         "FROM\n",
-        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "  healthcare.clinfit_agent_gold.clinfit_agent_log\n",
         "WHERE\n",
         "  row_type = 'prompt'\n",
         "ORDER BY\n",

@@ -42,8 +42,12 @@ _auth = _ws.config.authenticate()
 _host = _ws.config.host.rstrip("/")
 _LLM_URL = f"{_host}/ai-gateway/mlflow/v1/chat/completions"
 MODEL = "system.ai.llama-4-maverick"
-# Schemas from config.yaml (fall back to the anchored defaults if setup/ is not importable)
+# Schemas from config.yaml (fall back to the anchored defaults if setup/ is
+# not importable). setup/ lives one level up from notebooks/.
 try:
+    import sys as _sys
+    if "setup" not in _sys.modules:
+        _sys.path.insert(0, "../setup")
     from setup import _load_config as _cfg
     _cfgd = _cfg()
     GOLD = f"{_cfgd['catalog']}.{_cfgd['schemas']['gold']}"      # gold tables

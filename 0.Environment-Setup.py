@@ -317,8 +317,8 @@ print("\nTask graph:")
 print("  etl_pipeline (SDP: bronze -> silver -> gold)")
 print("  etl_pipeline -> data_exploration (1.Data-Exploration)")
 print("  etl_pipeline -> agent_app_deploy -> agent_prompt_testing -> agent_evaluation")
-print("  agent_evaluation -> agent_intelligence_dashboard (renders/updates the Agent Intelligence Dashboard)")
-print("  agent_intelligence_dashboard -> open_dashboard (6.Open-Dashboard — direct, clickable link to the dashboard in the run output)")
+print("  agent_evaluation -> create_dashboard (5.Create-Dashboard — renders/updates the Agent Intelligence Dashboard)")
+print("  create_dashboard -> open_dashboard (6.Open-Dashboard — direct, clickable link to the dashboard in the run output)")
 
 
 

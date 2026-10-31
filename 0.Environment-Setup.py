@@ -7,9 +7,9 @@
 # MAGIC %md
 # MAGIC # Environment Setup
 # MAGIC
-# MAGIC Run once per workspace: creates the Unity Catalog catalog, schemas, and UC volume from `config.yaml`, creates the end-to-end pipeline **Databricks Job** with a **file arrival trigger** on the volume, and seeds the volume with the MIMIC-IV demo FHIR files bundled in `dataset/fhir/`.
+# MAGIC Run once per workspace: creates the Unity Catalog catalog, schemas, and UC volume from `config.yaml`, creates the end-to-end pipeline **Databricks Job** with a **file arrival trigger** on the volume, and then seeds the volume with the MIMIC-IV demo FHIR files bundled in `dataset/fhir/`.
 # MAGIC
-# MAGIC **The dataset travels with the code** — no manual upload, so the project is fully portable across workspaces (e.g. Academy). **No manual pipeline trigger is needed:** whenever new files land in the volume (including the initial seed), the job runs automatically. Monitor runs in the Jobs UI.
+# MAGIC **The dataset travels with the code** — no manual upload, so the project is fully portable across workspaces (e.g. Academy). **No manual pipeline trigger is needed:** whenever new files land in the volume (including the initial seed, since the job trigger is created first), the job runs automatically. Monitor runs in the Jobs UI.
 
 # COMMAND ----------
 
@@ -46,7 +46,7 @@ print(f"Warehouse ID: {WAREHOUSE_ID}")
 # DBTITLE 1,Drop Catalog (Optional)
 # ── Drop catalog (optional, destructive) ──────────────────
 # Set to True ONLY when you want to wipe everything and start fresh.
-DROP_EXISTING = False
+DROP_EXISTING = True
 
 if DROP_EXISTING:
     print(f"Dropping catalog: {CATALOG} (CASCADE drops all schemas and tables)...")
@@ -98,22 +98,21 @@ else:
 # MAGIC %md
 # MAGIC ## Create the end-to-end pipeline Job (file arrival trigger)
 # MAGIC
-# MAGIC Creates (or resets, if it already exists) the Databricks Job `pipeline.job_name` from `config.yaml` with 7 tasks:
+# MAGIC Creates the Databricks Job `pipeline.job_name` from `config.yaml` with 7 tasks:
 # MAGIC Bronze ingestion → EDA / Silver → Gold → Agent App deploy → Prompt testing → Evaluation.
 # MAGIC
 # MAGIC The job has a **file arrival trigger** on `VOLUME_PATH`: any new or modified file in the volume starts a run automatically — no notebook or button click needed.
 # MAGIC `wait_after_last_change_seconds` batches a multi-file upload into a single run, and runs are queued (max 1 concurrent) so they never overlap.
 # MAGIC
-# MAGIC This cell runs **before** seeding so the initial dataset copy itself triggers the first pipeline run.
+# MAGIC Any existing job with the same name is **dropped and recreated from scratch** (not reset), so a full notebook re-run always starts with a fresh job and trigger — matching `DROP_EXISTING=True` upstream. Note that deleting a job cancels its active runs.
 
 # COMMAND ----------
 
 # DBTITLE 1,Create Job with File Arrival Trigger
 # ── Create / reset pipeline job with file arrival trigger ───
-import time
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service.jobs import (
-    NotebookTask, TaskDependency, Task, JobSettings, QueueSettings,
+    NotebookTask, TaskDependency, Task, QueueSettings,
     TriggerSettings, FileArrivalTriggerConfiguration, PauseStatus,
 )
 
@@ -171,13 +170,17 @@ job_kwargs = dict(
 existing_job_id = next((j.job_id for j in ws.jobs.list(name=JOB_NAME)
                         if j.settings and j.settings.name == JOB_NAME), None)
 
+# Drop-and-recreate (NOT reset): guarantees a fully fresh job + trigger, so
+# re-running this notebook from scratch always starts clean — matching
+# DROP_EXISTING=True upstream. WARNING: deleting a job cancels any of its
+# active runs; run this cell when no pipeline run is in flight.
 if existing_job_id:
-    print(f"Job '{JOB_NAME}' exists (ID: {existing_job_id}). Resetting with latest definition...")
-    ws.jobs.reset(job_id=existing_job_id, new_settings=JobSettings(**job_kwargs))
-    PIPELINE_JOB_ID = existing_job_id
-else:
-    print(f"Creating job '{JOB_NAME}'...")
-    PIPELINE_JOB_ID = ws.jobs.create(**job_kwargs).job_id
+    print(f"Job '{JOB_NAME}' exists (ID: {existing_job_id}). Dropping it...")
+    ws.jobs.delete(job_id=existing_job_id)
+    print("  Dropped. Recreating from scratch...")
+
+print(f"Creating job '{JOB_NAME}'...")
+PIPELINE_JOB_ID = ws.jobs.create(**job_kwargs).job_id
 
 print(f"\nJob ID: {PIPELINE_JOB_ID}")
 print(f"URL: {ws.config.host}#job/{PIPELINE_JOB_ID}")
@@ -188,17 +191,7 @@ print("  bronze_ingestion -> bronze_eda")
 print("  bronze_ingestion -> silver_transform -> gold_aggregation")
 print("  gold_aggregation -> agent_app_deploy -> agent_prompt_testing -> agent_evaluation")
 
-# If the volume still needs seeding, give the new trigger time to take its
-# baseline listing so the seeded files are detected as new arrivals.
-try:
-    _existing = {f.name for f in dbutils.fs.ls(VOLUME_PATH)}
-except Exception:
-    _existing = set()
-if not any(n.endswith(".ndjson.gz") for n in _existing):
-    print("\nVolume is empty — waiting 90s for the trigger to initialise before seeding...")
-    time.sleep(90)
-else:
-    print("\nVolume already has data — the next new file landing in it will trigger a run.")
+
 
 # COMMAND ----------
 
@@ -207,6 +200,10 @@ else:
 # The MIMIC-IV demo FHIR files ship with the code in `dataset/fhir/`, so a
 # fresh workspace needs no manual upload — this cell copies any missing
 # ndjson.gz files from the workspace folder into the UC volume.
+#
+# Run this AFTER the job-creation cell above: the file arrival trigger is
+# already live, so these files 'arriving' in the volume fire the first
+# pipeline run automatically.
 import os
 
 if not DATASET_PATH or not os.path.exists(DATASET_PATH):
@@ -234,8 +231,10 @@ if missing:
     for fname in missing:
         dbutils.fs.cp(f"file:{DATASET_PATH}/{fname}", f"{VOLUME_PATH.rstrip('/')}/{fname}")
         print(f"  ✓ {fname}")
+    print(f"\n→ {len(missing)} new file(s) arrived — the file arrival trigger will fire the first pipeline run.")
 else:
     print(f"Volume already up to date — all {len(src_files)} dataset files present.")
+    print("(No new files, so no run is triggered; the pipeline already processed them.)")
 
 print(f"\nVolume: {VOLUME_PATH} ({len(src_files)} dataset files available)")
 

@@ -177,8 +177,8 @@ else:
 # MAGIC %md
 # MAGIC ## Create the end-to-end pipeline Job (file arrival trigger)
 # MAGIC
-# MAGIC Creates the Databricks Job `pipeline.job_name` from `config.yaml` with 7 tasks:
-# MAGIC **etl_pipeline** (Spark Declarative Pipeline — bronze ingestion, silver, gold) → `data_exploration` (1.Data-Exploration) + `agent_app_deploy` → `agent_prompt_testing` → `agent_evaluation` → `agent_intelligence_dashboard` → `open_dashboard` (6.Open-Dashboard — prints a direct, clickable link to the dashboard in the run output, so anyone on the Jobs page can open it in one click).
+# MAGIC Creates the Databricks Job `pipeline.job_name` from `config.yaml` with 6 tasks:
+# MAGIC **etl_pipeline** (Spark Declarative Pipeline — bronze ingestion, silver, gold) → `data_exploration` (1.Data-Exploration) + `agent_app_deploy` → `agent_prompt_testing` → `agent_evaluation` → `create_dashboard` (5.Create-Dashboard — renders/updates the Agent Intelligence Dashboard, then prints a direct, clickable link to it in its run output and exits with the dashboard URL as the task's exit value, so anyone on the Jobs page can open it in one click).
 # MAGIC
 # MAGIC The cell first **drops and recreates** the Spark Declarative Pipeline `pipeline.pipeline_name` from scratch — source SQL in `pipeline/{bronze,silver,gold}/`, bronze as its default schema — then references the new pipeline by ID (an existing pipeline is never reused, matching the drop-and-recreate of the job below).
 # MAGIC
@@ -273,9 +273,6 @@ tasks = [
     Task(task_key="create_dashboard",
          notebook_task=nb("5.Create-Dashboard"),
          depends_on=[TaskDependency(task_key="agent_evaluation")]),
-    Task(task_key="open_dashboard",
-         notebook_task=nb("6.Open-Dashboard"),
-         depends_on=[TaskDependency(task_key="create_dashboard")]),
 ]
 
 job_kwargs = dict(
@@ -317,8 +314,8 @@ print("\nTask graph:")
 print("  etl_pipeline (SDP: bronze -> silver -> gold)")
 print("  etl_pipeline -> data_exploration (1.Data-Exploration)")
 print("  etl_pipeline -> agent_app_deploy -> agent_prompt_testing -> agent_evaluation")
-print("  agent_evaluation -> create_dashboard (5.Create-Dashboard — renders/updates the Agent Intelligence Dashboard)")
-print("  create_dashboard -> open_dashboard (6.Open-Dashboard — direct, clickable link to the dashboard in the run output)")
+print("  agent_evaluation -> create_dashboard (5.Create-Dashboard — renders/updates the Agent Intelligence Dashboard,)")
+print("    then prints a direct, clickable link to it as the task run output & exit value)")
 
 
 
@@ -357,10 +354,35 @@ missing = [f for f in src_files if f not in dst_files]
 
 if missing:
     print(f"Seeding volume with {len(missing)}/{len(src_files)} file(s) from {DATASET_PATH}...")
+    # Runs that existed BEFORE this seed — a new run (run_id not in this set)
+    # is what proves the file arrival trigger actually fired.
+    _prior_runs = {r.run_id for r in ws.jobs.list_runs(job_id=PIPELINE_JOB_ID)}
     for fname in missing:
         dbutils.fs.cp(f"file:{DATASET_PATH}/{fname}", f"{VOLUME_PATH.rstrip('/')}/{fname}")
         print(f"  ✓ {fname}")
-    print(f"\n→ {len(missing)} new file(s) arrived — the file arrival trigger will fire the first pipeline run.")
+    print(f"\n→ {len(missing)} new file(s) arrived — waiting for the file arrival trigger to fire the first run")
+
+    # The trigger batches arrivals for WAIT_AFTER_LAST_CHANGE_SECONDS before
+    # starting a run, so wait past that window, then confirm a run really
+    # started. Occasionally the seed lands before a just-created trigger is
+    # fully initialized and no run ever fires (race); then start the run
+    # manually, so a full setup re-run ALWAYS ends with the pipeline running.
+    import time
+    _batch_s = globals().get("WAIT_AFTER_LAST_CHANGE_SECONDS", 120)
+    time.sleep(_batch_s + 10)
+    _new_run = None
+    for _ in range(8):  # up to ~2 more minutes
+        _new_run = next(
+            (r for r in ws.jobs.list_runs(job_id=PIPELINE_JOB_ID)
+             if r.run_id not in _prior_runs), None)
+        if _new_run:
+            break
+        time.sleep(15)
+    if _new_run:
+        print(f"  ✓ File arrival trigger fired run {_new_run.run_id} automatically.")
+    else:
+        _started = ws.jobs.run_now(job_id=PIPELINE_JOB_ID)
+        print(f"  ⚠ Trigger did not fire (initialization race) — started run {_started.run_id} manually.")
 else:
     print(f"Volume already up to date — all {len(src_files)} dataset files present.")
     print("(No new files, so no run is triggered; the pipeline already processed them.)")

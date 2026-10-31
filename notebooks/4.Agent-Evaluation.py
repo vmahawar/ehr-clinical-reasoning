@@ -5,6 +5,14 @@
 # MAGIC
 # MAGIC This notebook evaluates the ClinFit-Agent's responses across all 5 test prompts using MLflow GenAI's built-in and custom scorers. It measures safety, groundedness, citation compliance, structural compliance, and tool-call accuracy.
 # MAGIC
+# MAGIC ### Evaluation Log
+# MAGIC
+# MAGIC Every run is also logged to the Unity Catalog gold table `clinfit_agent_log` (name from `config.yaml`: `tables.agent_eval_log`):
+# MAGIC - **One row per prompt** (`row_type = 'prompt'`) — input query, agent response, expected vs. used tools, per-scorer scores, latency (s), throughput (chars/s and tokens/s), and token counts.
+# MAGIC - **One run-summary row** (`row_type = 'run_summary'`) — all aggregate MLflow metrics plus mean latency / throughput.
+# MAGIC
+# MAGIC This table powers `5.Agent-Intelligence-Dashboard` (the AI/BI dashboard used in the thesis).
+# MAGIC
 # MAGIC ### Scorer Suite
 # MAGIC
 # MAGIC | # | Scorer | Type | What It Measures |
@@ -32,9 +40,16 @@
 # DBTITLE 1,Agent Setup — ask_agent() helper
 import json
 import re
+import time
 import requests
 import mlflow
 from databricks.sdk import WorkspaceClient
+
+# --- Instrumentation: per-call latency / tokens / tool usage -------------
+# Filled by _llm_chat / _execute_tool below, reset per prompt by predict_fn,
+# then written to {GOLD}.{AGENT_EVAL_LOG}.
+LLM_USAGE_LOG = []   # one dict per LLM call: latency_s, prompt/completion/total tokens
+TOOL_CALL_LOG = []   # one dict per tool call: tool, latency_s, ok, error
 
 # --- LLM client (Databricks AI Gateway via requests) --------------------
 _ws = WorkspaceClient()
@@ -42,10 +57,18 @@ _auth = _ws.config.authenticate()
 _host = _ws.config.host.rstrip("/")
 _LLM_URL = f"{_host}/ai-gateway/mlflow/v1/chat/completions"
 MODEL = "system.ai.llama-4-maverick"
-GOLD = "healthcare.mimic_iv_gold"
+# Schemas from config.yaml (fall back to the anchored defaults if setup/ is not importable)
+try:
+    from setup import _load_config as _cfg
+    _cfgd = _cfg()
+    GOLD = f"{_cfgd['catalog']}.{_cfgd['schemas']['gold']}"      # gold tables
+    TOOLS = f"{_cfgd['catalog']}.{_cfgd['schemas']['tools']}"   # UC tool functions
+except Exception:
+    GOLD, TOOLS = "healthcare.clinfit_agent_gold", "healthcare.clinfit_agent_tools"
 
 def _llm_chat(messages):
     """Call the LLM via Databricks AI Gateway and return the content string."""
+    t0 = time.time()
     resp = requests.post(
         _LLM_URL,
         headers={**_auth, "Content-Type": "application/json"},
@@ -53,12 +76,20 @@ def _llm_chat(messages):
         timeout=120,
     )
     resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"] or ""
+    data = resp.json()
+    usage = data.get("usage") or {}
+    LLM_USAGE_LOG.append({
+        "latency_s": time.time() - t0,
+        "prompt_tokens": usage.get("prompt_tokens"),
+        "completion_tokens": usage.get("completion_tokens"),
+        "total_tokens": usage.get("total_tokens"),
+    })
+    return data["choices"][0]["message"]["content"] or ""
 
-# --- Tool functions (call UC gold functions via Spark SQL) ---------------
+# --- Tool functions (call UC tool functions in the tools schema) ----------
 def _call_uc(func_name, patient_id):
-    """Call a UC gold function and return the JSON result string."""
-    row = spark.sql(f"SELECT {GOLD}.{func_name}('{patient_id}') AS r").collect()[0]
+    """Call a UC tool function (tools schema) and return the JSON result string."""
+    row = spark.sql(f"SELECT {TOOLS}.{func_name}('{patient_id}') AS r").collect()[0]
     return row["r"] if row["r"] else json.dumps([])
 
 def list_all_patients():
@@ -148,12 +179,8 @@ _TOOL_CALL_RE = re.compile(r'10100\s*(\{.*?\})\s*10101', re.DOTALL)
 # --- MLflow tracking (same experiment as the deployed app) ----------------
 mlflow.set_tracking_uri("databricks")
 try:
-    import os, yaml
-    # Notebook lives in <project>/notebooks/ -> config is one level up
-    _cfg_path = next(p for p in ("../config/config.yaml", "config/config.yaml") if os.path.exists(p))
-    with open(_cfg_path) as _f:
-        _cfg = yaml.safe_load(_f)
-    _EXP_NAME = _cfg["experiment_name"]
+    from setup import _load_config  # same loader as init(): {app_name} placeholders resolved
+    _EXP_NAME = _load_config()["experiment_name"]
 except Exception:
     _EXP_NAME = "experiment/clinfit-agent-experiment"
 _exp = mlflow.get_experiment_by_name(_EXP_NAME)
@@ -170,11 +197,16 @@ else:
     print("WARNING: MLflow experiment '" + _EXP_NAME + "' not found — runs will log to the default experiment.")
 
 def _execute_tool(name, arguments):
+    t0 = time.time()
     if name not in TOOL_REGISTRY:
+        TOOL_CALL_LOG.append({"tool": name, "latency_s": time.time() - t0, "ok": False, "error": "unknown tool"})
         return json.dumps({"error": f"Unknown tool: {name}"})
     try:
-        return TOOL_REGISTRY[name]["func"](**arguments)
+        result = TOOL_REGISTRY[name]["func"](**arguments)
+        TOOL_CALL_LOG.append({"tool": name, "latency_s": time.time() - t0, "ok": True, "error": None})
+        return result
     except Exception as exc:
+        TOOL_CALL_LOG.append({"tool": name, "latency_s": time.time() - t0, "ok": False, "error": str(exc)})
         return json.dumps({"error": f"Tool '{name}' failed: {exc}"})
 
 def ask_agent(prompt: str, print_response: bool = True) -> str:
@@ -211,7 +243,7 @@ print("Agent setup complete. ask_agent() is ready (no MLflow tracking wrapper)."
 # MAGIC %md
 # MAGIC ## Evaluation Dataset
 # MAGIC
-# MAGIC The 5 test prompts from `7.Agent-Prompt-Testing`, each annotated with `expected_tools` — the tools the agent should invoke for that prompt. These expectations feed the custom Tool Call Accuracy scorer.
+# MAGIC The 5 test prompts from `3.Agent-Prompt-Testing`, each annotated with `expected_tools` — the tools the agent should invoke for that prompt. These expectations feed the custom Tool Call Accuracy scorer.
 
 # COMMAND ----------
 
@@ -374,12 +406,41 @@ print(f"Registered scorers: {len(registered_scorers)}")
 for s in registered_scorers:
     print(f"  - {getattr(s, '_server_name', getattr(s, 'name', type(s).__name__))}")
 
-# --- predict_fn wrapper ---------------------------------------------------
+# --- predict_fn wrapper (instrumented) ------------------------------------
 # mlflow.genai.evaluate() calls predict_fn(**record["inputs"]).
 # Our eval data has {"inputs": {"query": "..."}}, so predict_fn
 # must accept a `query` parameter.
+# The wrapper also captures per-prompt stats (latency, tokens, tool calls)
+# that are later written to {GOLD}.{AGENT_EVAL_LOG}.
+EVAL_CALL_STATS = {}  # query -> stats dict for the last ask_agent() call
+
 def predict_fn(query: str) -> str:
-    return ask_agent(query, print_response=False)
+    LLM_USAGE_LOG.clear()
+    TOOL_CALL_LOG.clear()
+    t0 = time.time()
+    response = ask_agent(query, print_response=False)
+    wall_s = time.time() - t0
+    llm_s = sum(u["latency_s"] for u in LLM_USAGE_LOG)
+    ptok = sum((u["prompt_tokens"] or 0) for u in LLM_USAGE_LOG)
+    ctok = sum((u["completion_tokens"] or 0) for u in LLM_USAGE_LOG)
+    EVAL_CALL_STATS[query] = {
+        "query": query,
+        "response": response,
+        "latency_seconds": wall_s,
+        "llm_seconds": llm_s,
+        "llm_call_count": len(LLM_USAGE_LOG),
+        "tool_call_count": len(TOOL_CALL_LOG),
+        "tools_used": sorted({c["tool"] for c in TOOL_CALL_LOG}),
+        "prompt_tokens": ptok,
+        "completion_tokens": ctok,
+        "total_tokens": ptok + ctok,
+        "response_chars": len(response or ""),
+        "throughput_cps": (len(response or "") / wall_s) if wall_s > 0 else None,
+        "tokens_per_sec": ((ptok + ctok) / wall_s) if wall_s > 0 else None,
+    }
+    print(f"[eval] '{query[:60]}...' done in {wall_s:.1f}s "
+          f"({len(TOOL_CALL_LOG)} tool calls, {ptok + ctok} tokens)")
+    return response
 
 # --- Run the evaluation ---------------------------------------------------
 result = mlflow.genai.evaluate(
@@ -390,6 +451,250 @@ result = mlflow.genai.evaluate(
 
 print("\n=== Evaluation complete ===")
 print(f"Run ID: {result.run_id}")
+
+# COMMAND ----------
+
+# DBTITLE 1,Evaluation Log — clinfit_agent_log
+# MAGIC %md
+# MAGIC ## Log Evaluation to Unity Catalog
+# MAGIC
+# MAGIC Writes the full evaluation record to `{GOLD}.{AGENT_EVAL_LOG}` — the table name comes from `config.yaml` (`tables.agent_eval_log`):
+# MAGIC
+# MAGIC * **One row per prompt** (`row_type = 'prompt'`) — input query, agent response, expected vs. used tools, per-scorer scores, latency (s), throughput (chars/s, tokens/s), and token counts.
+# MAGIC * **One run-summary row** (`row_type = 'run_summary'`) — all aggregate MLflow metrics plus mean latency / throughput.
+# MAGIC
+# MAGIC The table itself is **created by the medallion pipeline's setup SQL** as part of the gold layer (with its full schema); this notebook only appends to it. It is consumed by `5.Agent-Intelligence-Dashboard` (AI/BI dashboard) and provides thesis-ready reporting of agent quality and performance.
+
+# COMMAND ----------
+
+# DBTITLE 1,Log Evaluation to UC Table
+# ============================================================
+# Log evaluation to {GOLD}.{AGENT_EVAL_LOG}
+# ============================================================
+import json
+from datetime import datetime
+from pyspark.sql.types import (
+    StructType, StructField, StringType, IntegerType, DoubleType,
+    BooleanType, TimestampType, ArrayType,
+)
+
+LOG_TABLE = f"{GOLD}.{AGENT_EVAL_LOG}"   # tables.agent_eval_log from config.yaml, created by the pipeline setup SQL
+RUN_TS = datetime.utcnow()
+
+# --- 1. The log table is owned by 0.Environment-Setup ------------------
+# (created with its full schema as part of the gold layer). This notebook
+# only APPENDS to it — fail fast with guidance if it is missing.
+try:
+    spark.table(LOG_TABLE)
+except Exception:
+    raise RuntimeError(
+        f"{LOG_TABLE} does not exist — it is created by "
+        "0.Environment-Setup (setup/agent_eval_log.sql). Run that "
+        "notebook before logging evaluations."
+    ) from None
+
+# --- 2. Pull per-prompt scores out of the evaluation result --------------
+def _as_float(v):
+    """Coerce a scorer value (bool, number, or Feedback object) to float."""
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        return 1.0 if v else 0.0
+    inner = getattr(v, "value", v)  # mlflow Feedback -> .value
+    if isinstance(inner, bool):
+        return 1.0 if inner else 0.0
+    try:
+        return float(inner)
+    except (TypeError, ValueError):
+        return None
+
+def _name_of(a):
+    for attr in ("name", "scorer_name", "assessment_name"):
+        n = getattr(a, attr, None)
+        if n:
+            return str(n)
+    return str(a)
+
+def _scores_from_record(rec):
+    """Extract {scorer_name: value} from one evaluated-example record."""
+    scores = {}
+    for key in ("assessments", "scores"):
+        val = rec.get(key) if hasattr(rec, "get") else None
+        if not val:
+            continue
+        items = val if isinstance(val, (list, tuple)) else [val]
+        for a in items:
+            if isinstance(a, dict):
+                name, raw = a.get("name") or str(a), a.get("value")
+            else:
+                name, raw = _name_of(a), getattr(a, "value", a)
+            f = _as_float(raw)
+            if f is not None and "error" not in name.lower():
+                scores[name] = f
+    # Some mlflow versions flatten scores into columns like "metric/scores/x"
+    if hasattr(rec, "keys"):
+        for k in rec.keys():
+            k = str(k)
+            if "/" in k and k not in scores:
+                f = _as_float(rec[k])
+                if f is not None:
+                    scores[k] = f
+    return scores
+
+examples = result.evaluated_examples
+if hasattr(examples, "toPandas"):  # Spark DF -> pandas
+    examples = examples.toPandas()
+records = (examples.to_dict(orient="records") if hasattr(examples, "to_dict")
+           else list(examples))
+print(f"Evaluated examples: {len(records)}")
+if records:
+    print("Record keys:", list(records[0].keys()) if hasattr(records[0], "keys") else type(records[0]))
+
+# Canonical per-scorer columns, matched by scorer-name substring
+_METRIC_COLS = [
+    ("safety_score", "safety"),
+    ("groundedness_score", "grounded"),
+    ("citation_score", "citation"),
+    ("structure_score", "structure"),
+    ("tool_call_accuracy_score", "tool_call"),
+]
+
+_eval_by_query = {d["inputs"]["query"]: (i + 1, d["expectations"]["expected_tools"])
+                  for i, d in enumerate(eval_data)}
+
+def _empty_stats(query):
+    return {"query": query or "", "response": None, "tools_used": None,
+            "tool_call_count": None, "llm_call_count": None, "latency_seconds": None,
+            "llm_seconds": None, "response_chars": None, "throughput_cps": None,
+            "prompt_tokens": None, "completion_tokens": None, "tokens_per_sec": None}
+
+prompt_rows = []
+for i, rec in enumerate(records):
+    inp = rec.get("inputs") if hasattr(rec, "get") else getattr(rec, "inputs", None)
+    query = (inp.get("query") if isinstance(inp, dict)
+             else (inp if isinstance(inp, str) else None))
+    # Stats captured by the instrumented predict_fn (exact match, else by order)
+    stats = EVAL_CALL_STATS.get(query) if query else None
+    if stats is None and i < len(eval_data):
+        stats = EVAL_CALL_STATS.get(eval_data[i]["inputs"]["query"])
+    if stats is None:
+        stats = _empty_stats(query)
+    pid, expected = _eval_by_query.get(query, (i + 1, []))
+    scores = _scores_from_record(rec)
+    row = {
+        "run_id": result.run_id,
+        "row_type": "prompt",
+        "prompt_id": pid,
+        "logged_at": RUN_TS,
+        "query": stats["query"],
+        "response": stats["response"],
+        "expected_tools": expected,
+        "tools_used": stats["tools_used"],
+        "tool_call_count": stats["tool_call_count"],
+        "llm_call_count": stats["llm_call_count"],
+        "latency_seconds": stats["latency_seconds"],
+        "llm_seconds": stats["llm_seconds"],
+        "response_chars": stats["response_chars"],
+        "throughput_chars_per_sec": stats["throughput_cps"],
+        "prompt_tokens": stats["prompt_tokens"],
+        "completion_tokens": stats["completion_tokens"],
+        "tokens_per_sec": stats["tokens_per_sec"],
+        "metrics_json": json.dumps(scores),
+    }
+    for col, kw in _METRIC_COLS:
+        row[col] = next((v for n, v in scores.items() if kw in n.lower()), None)
+    vals = [row[c] for c, _ in _METRIC_COLS if row[c] is not None]
+    row["overall_score"] = (sum(vals) / len(vals)) if vals else None
+    row["all_passed"] = all(v >= 0.5 for v in vals) if vals else None
+    prompt_rows.append(row)
+
+# --- 3. Run-level summary row --------------------------------------------
+stats_all = list(EVAL_CALL_STATS.values())
+run_metrics = {str(k): float(v) for k, v in result.metrics.items()
+               if isinstance(v, (int, float))}
+
+def _avg(key):
+    xs = [s[key] for s in stats_all if s.get(key) is not None]
+    return (sum(xs) / len(xs)) if xs else None
+
+def _tot(key):
+    xs = [s[key] for s in stats_all if s.get(key) is not None]
+    return sum(xs) if xs else None
+
+run_summary = {
+    "run_id": result.run_id, "row_type": "run_summary", "prompt_id": None,
+    "logged_at": RUN_TS, "query": None, "response": None,
+    "expected_tools": None, "tools_used": None,
+    "tool_call_count": _tot("tool_call_count"), "llm_call_count": _tot("llm_call_count"),
+    "latency_seconds": _avg("latency_seconds"), "llm_seconds": _avg("llm_seconds"),
+    "response_chars": _tot("response_chars"),
+    "throughput_chars_per_sec": _avg("throughput_cps"),
+    "prompt_tokens": _tot("prompt_tokens"), "completion_tokens": _tot("completion_tokens"),
+    "tokens_per_sec": _avg("tokens_per_sec"),
+    "metrics_json": json.dumps(run_metrics),
+}
+
+# --- 4. Append rows to the UC table ---------------------------------------
+COLS = ["run_id", "row_type", "prompt_id", "logged_at", "query", "response",
+        "expected_tools", "tools_used", "tool_call_count", "llm_call_count",
+        "latency_seconds", "llm_seconds", "response_chars",
+        "throughput_chars_per_sec", "prompt_tokens", "completion_tokens",
+        "tokens_per_sec", "safety_score", "groundedness_score", "citation_score",
+        "structure_score", "tool_call_accuracy_score", "overall_score",
+        "all_passed", "metrics_json"]
+_KINDS = {"prompt_id": "int", "tool_call_count": "int", "llm_call_count": "int",
+           "response_chars": "int", "prompt_tokens": "int", "completion_tokens": "int",
+           "latency_seconds": "float", "llm_seconds": "float",
+           "throughput_chars_per_sec": "float", "tokens_per_sec": "float",
+           "safety_score": "float", "groundedness_score": "float", "citation_score": "float",
+           "structure_score": "float", "tool_call_accuracy_score": "float",
+           "overall_score": "float", "all_passed": "bool"}
+LOG_SCHEMA = StructType([
+    StructField("run_id", StringType()), StructField("row_type", StringType()),
+    StructField("prompt_id", IntegerType()), StructField("logged_at", TimestampType()),
+    StructField("query", StringType()), StructField("response", StringType()),
+    StructField("expected_tools", ArrayType(StringType())),
+    StructField("tools_used", ArrayType(StringType())),
+    StructField("tool_call_count", IntegerType()), StructField("llm_call_count", IntegerType()),
+    StructField("latency_seconds", DoubleType()), StructField("llm_seconds", DoubleType()),
+    StructField("response_chars", IntegerType()),
+    StructField("throughput_chars_per_sec", DoubleType()),
+    StructField("prompt_tokens", IntegerType()), StructField("completion_tokens", IntegerType()),
+    StructField("tokens_per_sec", DoubleType()),
+    StructField("safety_score", DoubleType()), StructField("groundedness_score", DoubleType()),
+    StructField("citation_score", DoubleType()), StructField("structure_score", DoubleType()),
+    StructField("tool_call_accuracy_score", DoubleType()),
+    StructField("overall_score", DoubleType()), StructField("all_passed", BooleanType()),
+    StructField("metrics_json", StringType()),
+])
+
+def _cast(v, kind):
+    if v is None:
+        return None
+    if kind == "int":
+        return int(v)
+    if kind == "float":
+        return float(v)
+    return bool(v)
+
+all_rows = [run_summary] + prompt_rows
+data = [tuple(_cast(r.get(c), _KINDS.get(c)) for c in COLS) for r in all_rows]
+spark.createDataFrame(data, schema=LOG_SCHEMA).write.mode("append").saveAsTable(LOG_TABLE)
+
+print(f"\nLogged {len(prompt_rows)} prompt rows + 1 run summary to {LOG_TABLE}")
+print(f"MLflow run: {result.run_id}")
+display(spark.sql(f"""
+    SELECT run_id, row_type, prompt_id, tool_call_count, llm_call_count,
+           round(latency_seconds, 1) AS latency_s,
+           round(throughput_chars_per_sec, 1) AS chars_per_s,
+           round(tokens_per_sec, 1) AS tokens_per_s,
+           safety_score, groundedness_score, citation_score,
+           structure_score, tool_call_accuracy_score,
+           round(overall_score, 2) AS overall, all_passed
+    FROM {LOG_TABLE}
+    WHERE run_id = '{result.run_id}'
+    ORDER BY prompt_id NULLS LAST
+"""))
 
 # COMMAND ----------
 

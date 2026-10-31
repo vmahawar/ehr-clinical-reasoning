@@ -7,7 +7,7 @@
 # MAGIC %md
 # MAGIC # Environment Setup
 # MAGIC
-# MAGIC Run once per workspace: creates the Unity Catalog catalog, schemas, and UC volume from `config.yaml`, creates the end-to-end pipeline **Databricks Job** with a **file arrival trigger** on the volume, and then seeds the volume with the MIMIC-IV demo FHIR files bundled in `dataset/fhir/`.
+# MAGIC Run once per workspace: creates the Unity Catalog catalog, schemas, and UC volume from `config.yaml`, creates the UC **tool functions** (the agent app's tools, from `tools/gold_functions.sql`, in the dedicated `clinfit_agent_tools` schema) and the **evaluation log table** (`setup/agent_eval_log.sql`), creates the **Spark Declarative Pipeline** (medallion bronze → silver → gold from `pipeline/{bronze,silver,gold}`), creates the end-to-end **Databricks Job** with a **file arrival trigger** on the volume, and then seeds the volume with the MIMIC-IV demo FHIR files bundled in `dataset/fhir/`.
 # MAGIC
 # MAGIC **The dataset travels with the code** — no manual upload, so the project is fully portable across workspaces (e.g. Academy). **No manual pipeline trigger is needed:** whenever new files land in the volume (including the initial seed, since the job trigger is created first), the job runs automatically. Monitor runs in the Jobs UI.
 
@@ -36,7 +36,7 @@ from setup import init
 init()  # Injects CATALOG, BRONZE_SCHEMA, SILVER_SCHEMA, GOLD_SCHEMA, VOLUME_PATH, etc.
 
 print(f"Catalog: {CATALOG}")
-print(f"Schemas: raw, bronze, silver, gold")
+print(f"Schemas (bronze/silver/gold): {BRONZE_SCHEMA} / {SILVER_SCHEMA} / {GOLD_SCHEMA}")
 print(f"Volume: {VOLUME_PATH}")
 print(f"Dataset: {DATASET_PATH}")
 print(f"Warehouse ID: {WAREHOUSE_ID}")
@@ -79,6 +79,85 @@ print(f"\nAll {len(schemas)} schemas ready.")
 
 # COMMAND ----------
 
+# DBTITLE 1,Create Tool Functions & Eval Log
+# MAGIC %md
+# MAGIC ## Create UC Tool Functions & Evaluation Log
+# MAGIC
+# MAGIC Runs two SQL files owned OUTSIDE the Spark Declarative Pipeline (it cannot create UC functions or own an append-only log table):
+# MAGIC
+# MAGIC * `tools/gold_functions.sql` — the 7 UC functions that are the ClinFit-Agent app's tools (also used by prompt testing and evaluation), created in the dedicated **tools schema** (`clinfit_agent_tools`); they read the gold tables
+# MAGIC * `setup/agent_eval_log.sql` — the append-only evaluation log table (gold schema) read by the dashboard's Agent Evaluation page
+# MAGIC
+# MAGIC Both are idempotent (`CREATE OR REPLACE` / `IF NOT EXISTS`) — safe on re-runs. Placeholders (`{TOOLS}`, `{GOLD}`, `{AGENT_EVAL_LOG}`) are substituted from `config.yaml`, so the SQL files carry no environment specifics.
+# MAGIC
+# MAGIC The functions read the gold tables, so on a fresh run (`DROP_EXISTING=True`, gold layer not yet built) this cell creates only the evaluation log table and skips the functions — the job's `agent_app_deploy` task (2.Agent-App-Create-and-Deploy) creates them right after `etl_pipeline` completes, before the tasks that use them.
+
+# COMMAND ----------
+
+# DBTITLE 1,Create Tool Functions & Eval Log
+# ── Create UC tool functions + evaluation log table ────────
+# SDP cannot create UC functions or own an append-only table, so these two
+# SQL files are executed directly here. {TOOLS} / {GOLD} / {AGENT_EVAL_LOG}
+# placeholders are substituted from config.yaml — the SQL carries no
+# environment specifics.
+import os
+
+def run_setup_sql(rel_path, label):
+    """Execute a setup SQL file with {TOOLS}/{GOLD}/{AGENT_EVAL_LOG} substituted."""
+    path = os.path.join(PROJECT_ROOT, rel_path)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{label} SQL file not found: {path}")
+    with open(path) as f:
+        sql = f.read()
+    for token, value in (("{TOOLS}", TOOLS), ("{GOLD}", GOLD), ("{AGENT_EVAL_LOG}", AGENT_EVAL_LOG)):
+        sql = sql.replace(token, value)
+    # 1. Drop full-line comments first — they may contain ';' and
+    #    apostrophes that would confuse the splitter below.
+    # 2. Split on ';' EXCEPT inside single-quoted string literals
+    #    (e.g. COMMENT '...; ...' in agent_eval_log.sql).
+    body_sql = "\n".join(
+        line for line in sql.splitlines() if not line.lstrip().startswith("--")
+    )
+    statements, buf, in_str = [], [], False
+    for ch in body_sql:
+        if ch == "'":
+            in_str = not in_str
+            buf.append(ch)
+        elif ch == ";" and not in_str:
+            statements.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    statements = [s for s in (stmt.strip() for stmt in statements) if s]
+    executed = 0
+    for stmt in statements:
+        spark.sql(stmt)
+        executed += 1
+    print(f"  ✓ {label}: {executed} statement(s) ({rel_path})")
+
+print(f"Creating tool functions in {TOOLS} + evaluation log in {GOLD}...")
+
+# UC functions read the gold tables, so they can only be (re)created once the
+# medallion pipeline has built them. On a fresh run (DROP_EXISTING=True) the
+# gold layer doesn't exist yet — the job's agent_app_deploy task
+# (2.Agent-App-Create-and-Deploy) creates the functions after etl_pipeline
+# completes, before the app/prompt-testing/evaluation tasks that use them.
+try:
+    _gold_ready = spark.catalog.tableExists(f"{GOLD}.patient_overview")  # eager check (spark.table is lazy)
+except Exception:
+    _gold_ready = False
+
+if _gold_ready:
+    run_setup_sql("tools/gold_functions.sql", "UC tool functions (agent tools)")
+else:
+    print(f"  ⏭ {GOLD}.patient_overview not built yet — skipping UC function creation.")
+    print("    (The job's agent_app_deploy task creates them after etl_pipeline")
+    print("     builds the gold layer.)")
+run_setup_sql("setup/agent_eval_log.sql", f"{AGENT_EVAL_LOG} table")
+print("Tools layer ready — the app, prompt testing, and evaluation all use these functions.")
+
+# COMMAND ----------
+
 # DBTITLE 1,Create Volume
 # ── Create UC Volume for raw FHIR data ─────────────────────
 parts = VOLUME_PATH.strip("/").split("/")
@@ -98,8 +177,10 @@ else:
 # MAGIC %md
 # MAGIC ## Create the end-to-end pipeline Job (file arrival trigger)
 # MAGIC
-# MAGIC Creates the Databricks Job `pipeline.job_name` from `config.yaml` with 7 tasks:
-# MAGIC Bronze ingestion → EDA / Silver → Gold → Agent App deploy → Prompt testing → Evaluation.
+# MAGIC Creates the Databricks Job `pipeline.job_name` from `config.yaml` with 6 tasks:
+# MAGIC **etl_pipeline** (Spark Declarative Pipeline — bronze ingestion, silver, gold) → `data_exploration` (1.Data-Exploration) + `agent_app_deploy` → `agent_prompt_testing` → `agent_evaluation` → `agent_intelligence_dashboard`.
+# MAGIC
+# MAGIC The cell first **drops and recreates** the Spark Declarative Pipeline `pipeline.pipeline_name` from scratch — source SQL in `pipeline/{bronze,silver,gold}/`, bronze as its default schema — then references the new pipeline by ID (an existing pipeline is never reused, matching the drop-and-recreate of the job below).
 # MAGIC
 # MAGIC The job has a **file arrival trigger** on `VOLUME_PATH`: any new or modified file in the volume starts a run automatically — no notebook or button click needed.
 # MAGIC `wait_after_last_change_seconds` batches a multi-file upload into a single run, and runs are queued (max 1 concurrent) so they never overlap.
@@ -112,7 +193,7 @@ else:
 # ── Create / reset pipeline job with file arrival trigger ───
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service.jobs import (
-    NotebookTask, TaskDependency, Task, QueueSettings,
+    NotebookTask, PipelineTask, TaskDependency, Task, QueueSettings,
     TriggerSettings, FileArrivalTriggerConfiguration, PauseStatus,
 )
 
@@ -122,34 +203,76 @@ TRIGGER_URL = VOLUME_PATH.rstrip("/") + "/"   # file arrival needs a trailing sl
 MIN_SECONDS_BETWEEN_TRIGGERS = 60   # min gap between two triggered runs
 WAIT_AFTER_LAST_CHANGE_SECONDS = 120  # wait for a multi-file upload to finish
 
+# ── 1. Drop and recreate the Spark Declarative Pipeline (medallion ETL) ──
+# Source SQL lives in <project>/pipeline/{bronze,silver,gold}/ — one dataset
+# per file. Bronze is the pipeline's default schema; silver/gold are defined
+# by static schema-qualified names inside the SQL itself. Raw FHIR files are
+# read from VOLUME_PATH via the pipeline's volume_path parameter.
+PIPELINE_NAME = cfg["pipeline_name"]  # top-level key in config.yaml, anchored on app_name
+PIPELINE_ROOT = f"{BASE_PATH}/pipeline"
+
+import time
+
+PIPELINE_ID = next(
+    (p.pipeline_id for p in ws.pipelines.list_pipelines() if p.name == PIPELINE_NAME), None
+)
+# Drop-and-recreate (NOT reuse): guarantees a fully fresh pipeline object,
+# matching the drop-and-recreate of the job below, so a full notebook re-run
+# always starts clean. WARNING: deleting a pipeline cancels its active update
+# — run this cell when no pipeline/job run is in flight. Published tables are
+# NOT dropped by this delete; run it as part of a full notebook re-run with
+# DROP_EXISTING=True so the catalog is wiped first and the fresh pipeline
+# builds from scratch (a new pipeline cannot adopt tables owned by the old one).
+if PIPELINE_ID:
+    print(f"Pipeline '{PIPELINE_NAME}' exists (ID: {PIPELINE_ID}) — dropping it...")
+    ws.api_client.do("DELETE", f"/api/2.0/pipelines/{PIPELINE_ID}")
+    for _ in range(30):  # wait until fully deleted before reusing the name
+        if not any(p.pipeline_id == PIPELINE_ID for p in ws.pipelines.list_pipelines()):
+            break
+        time.sleep(10)
+    else:
+        raise TimeoutError(f"Pipeline '{PIPELINE_NAME}' still deleting after 300s — re-run this cell.")
+    print("  Dropped. Recreating from scratch...")
+
+spec = {
+    "name": PIPELINE_NAME,
+    "catalog": CATALOG,
+    "schema": BRONZE_SCHEMA,          # bronze = pipeline default schema
+    "channel": "CURRENT",
+    "photon": True,
+    "serverless": True,
+    "libraries": [
+        {"glob": {"include": f"{PIPELINE_ROOT}/{layer}/**"}}
+        for layer in ("bronze", "silver", "gold")
+    ],
+    "parameters": [{"key": "volume_path", "value": VOLUME_PATH}],
+}
+PIPELINE_ID = ws.api_client.do("POST", "/api/2.0/pipelines", body=spec)["pipeline_id"]
+print(f"Pipeline '{PIPELINE_NAME}' created (ID: {PIPELINE_ID}).")
+
+# ── 2. Job tasks: pipeline first, then notebooks ──
 # Pipeline notebooks live in <project>/notebooks/ (NOTEBOOKS_PATH from setup.init())
-def nb(name, params=None):
-    return NotebookTask(notebook_path=f"{NOTEBOOKS_PATH}/{name}", base_parameters=params or {})
+def nb(name):
+    return NotebookTask(notebook_path=f"{NOTEBOOKS_PATH}/{name}")
 
 tasks = [
-    Task(task_key="bronze_ingestion",
-         notebook_task=nb("2.Data-Ingestion-Raw-to-Bronze",
-                          {"volume_path": VOLUME_PATH, "target_schema": BRONZE_SCHEMA})),
-    Task(task_key="bronze_eda",
-         notebook_task=nb("3.Bronze-EDA-Data-Exploration", {"target_schema": BRONZE_SCHEMA}),
-         depends_on=[TaskDependency(task_key="bronze_ingestion")]),
-    Task(task_key="silver_transform",
-         notebook_task=nb("4.Bronze-to-Silver-Transformation",
-                          {"bronze_schema": BRONZE_SCHEMA, "silver_schema": SILVER_SCHEMA}),
-         depends_on=[TaskDependency(task_key="bronze_ingestion")]),
-    Task(task_key="gold_aggregation",
-         notebook_task=nb("5.Silver-to-Gold-Aggregation",
-                          {"silver_schema": SILVER_SCHEMA, "gold_schema": GOLD_SCHEMA}),
-         depends_on=[TaskDependency(task_key="silver_transform")]),
+    Task(task_key="etl_pipeline",
+         pipeline_task=PipelineTask(pipeline_id=PIPELINE_ID)),
+    Task(task_key="data_exploration",
+         notebook_task=nb("1.Data-Exploration"),
+         depends_on=[TaskDependency(task_key="etl_pipeline")]),
     Task(task_key="agent_app_deploy",
-         notebook_task=nb("6.Agent-App-Create-and-Deploy"),
-         depends_on=[TaskDependency(task_key="gold_aggregation")]),
+         notebook_task=nb("2.Agent-App-Create-and-Deploy"),
+         depends_on=[TaskDependency(task_key="etl_pipeline")]),
     Task(task_key="agent_prompt_testing",
-         notebook_task=nb("7.Agent-Prompt-Testing"),
+         notebook_task=nb("3.Agent-Prompt-Testing"),
          depends_on=[TaskDependency(task_key="agent_app_deploy")]),
     Task(task_key="agent_evaluation",
-         notebook_task=nb("8.Agent-Evaluation"),
+         notebook_task=nb("4.Agent-Evaluation"),
          depends_on=[TaskDependency(task_key="agent_prompt_testing")]),
+    Task(task_key="agent_intelligence_dashboard",
+         notebook_task=nb("5.Agent-Intelligence-Dashboard"),
+         depends_on=[TaskDependency(task_key="agent_evaluation")]),
 ]
 
 job_kwargs = dict(
@@ -185,11 +308,13 @@ PIPELINE_JOB_ID = ws.jobs.create(**job_kwargs).job_id
 print(f"\nJob ID: {PIPELINE_JOB_ID}")
 print(f"URL: {ws.config.host}#job/{PIPELINE_JOB_ID}")
 print(f"File arrival trigger: {TRIGGER_URL} (UNPAUSED)")
+print(f"Pipeline: {PIPELINE_NAME} (ID: {PIPELINE_ID})")
 print(f"Task notebooks: {NOTEBOOKS_PATH}/")
 print("\nTask graph:")
-print("  bronze_ingestion -> bronze_eda")
-print("  bronze_ingestion -> silver_transform -> gold_aggregation")
-print("  gold_aggregation -> agent_app_deploy -> agent_prompt_testing -> agent_evaluation")
+print("  etl_pipeline (SDP: bronze -> silver -> gold)")
+print("  etl_pipeline -> data_exploration (1.Data-Exploration)")
+print("  etl_pipeline -> agent_app_deploy -> agent_prompt_testing -> agent_evaluation")
+print("  agent_evaluation -> agent_intelligence_dashboard (reuses/verifies the Agent Intelligence Dashboard)")
 
 
 
@@ -280,15 +405,42 @@ try:
     print(f"  Job: {JOB_NAME} (ID {PIPELINE_JOB_ID}) ✓")
     print(f"  File arrival trigger: {_fa.url if _fa else 'MISSING ✗'} "
           f"[{_job.settings.trigger.pause_status.value if _fa else '-'}]")
-    # Every task notebook must exist at its configured path
+    # Every task's pipeline or notebook must exist
     for _t in _job.settings.tasks:
-        _p = _t.notebook_task.notebook_path
-        try:
-            ws.workspace.get_status(_p)
-            print(f"    task {_t.task_key}: {_p} ✓")
-        except Exception:
-            print(f"    task {_t.task_key}: {_p} ✗ (not found)")
+        if _t.pipeline_task:
+            try:
+                ws.pipelines.get(_t.pipeline_task.pipeline_id)
+                print(f"    task {_t.task_key}: pipeline {_t.pipeline_task.pipeline_id} ✓")
+            except Exception:
+                print(f"    task {_t.task_key}: pipeline {_t.pipeline_task.pipeline_id} ✗ (not found)")
+        else:
+            _p = _t.notebook_task.notebook_path
+            try:
+                ws.workspace.get_status(_p)
+                print(f"    task {_t.task_key}: {_p} ✓")
+            except Exception:
+                print(f"    task {_t.task_key}: {_p} ✗ (not found)")
 except Exception as e:
     print(f"  Job: ✗ ({e})")
+
+# Verify the Spark Declarative Pipeline
+try:
+    _pl = ws.pipelines.get(PIPELINE_ID)
+    print(f"  Pipeline: {_pl.spec.name} (ID {PIPELINE_ID}) ✓")
+except Exception as e:
+    print(f"  Pipeline: ✗ ({e})")
+
+# Verify the UC tool functions (agent app's tools, tools schema) + evaluation log table
+try:
+    spark.sql(f"USE CATALOG {CATALOG}")  # SHOW USER FUNCTIONS requires the catalog to be current
+    _fns = [r["function"] for r in spark.sql(f"SHOW USER FUNCTIONS IN {TOOLS_SCHEMA}").collect()]
+    print(f"  UC functions in {TOOLS}: {len(_fns)} " + ("✓" if len(_fns) >= 7 else "✗ (created by the job's agent_app_deploy task after the pipeline builds gold — re-run this cell once the job finishes)"))
+except Exception as e:
+    print(f"  UC functions in {TOOLS}: ✗ ({e})")
+try:
+    spark.table(f"{GOLD}.{AGENT_EVAL_LOG}")
+    print(f"  Eval log table: {GOLD}.{AGENT_EVAL_LOG} ✓")
+except Exception:
+    print(f"  Eval log table: {GOLD}.{AGENT_EVAL_LOG} ✗ (run the gold functions cell)")
 
 print("\nPipeline runs automatically when new files arrive in the volume — monitor it in the Jobs UI.")

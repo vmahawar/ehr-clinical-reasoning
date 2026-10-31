@@ -16,7 +16,8 @@ import inspect
 
 # ── Project paths (resolved from this file, not the caller's cwd) ──
 # Layout:  <project>/setup/setup.py, <project>/config/config.yaml,
-#          <project>/notebooks/<2..8 notebooks>, <project>/1.Environment-Setup
+#          <project>/notebooks/, <project>/0.Environment-Setup,
+#          <project>/tools/ (SQL for the agent app's UC tools)
 # so notebooks work from any sub-folder of the project.
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOTEBOOKS_PATH = os.path.join(PROJECT_ROOT, "notebooks")
@@ -37,12 +38,29 @@ def _find_config_path() -> str:
     raise FileNotFoundError(f"config.yaml not found in: {_CONFIG_CANDIDATES}")
 
 
+def _interpolate(value, app_name: str, app_us: str):
+    """Recursively substitute app-identity placeholders in config values.
+
+    {app_name}            → hyphen form  (app, dashboard, job, experiment names)
+    {app_name_underscore} → underscore form (Unity Catalog object names)
+    """
+    if isinstance(value, str):
+        return value.replace("{app_name_underscore}", app_us).replace("{app_name}", app_name)
+    if isinstance(value, dict):
+        return {k: _interpolate(v, app_name, app_us) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_interpolate(v, app_name, app_us) for v in value]
+    return value
+
+
 def _load_config() -> dict:
-    """Load and cache config.yaml."""
+    """Load config.yaml, resolve {app_name} placeholders, and cache it."""
     global _config
     if _config is None:
         with open(_find_config_path()) as f:
             _config = yaml.safe_load(f)
+        app_name = _config.get("app_name", "clinfit-agent")
+        _config = _interpolate(_config, app_name, app_name.replace("-", "_"))
     return _config
 
 
@@ -66,9 +84,10 @@ def init():
         init()  # VOLUME_PATH, BRONZE, SILVER, GOLD, etc. now available
     """
     cfg = _load_config()
-    pipe = cfg.get("pipeline", {})
+    run = cfg.get("run_settings", {})
     catalog = cfg["catalog"]
     schemas = cfg["schemas"]
+    tables_cfg = cfg.get("tables", {})
 
     # Get dbutils from caller's global scope (always available in notebooks)
     caller_frame = inspect.currentframe().f_back
@@ -94,6 +113,7 @@ def init():
     dbutils.widgets.text("bronze_schema", schemas['bronze'])
     dbutils.widgets.text("silver_schema", schemas['silver'])
     dbutils.widgets.text("gold_schema", schemas['gold'])
+    dbutils.widgets.text("tools_schema", schemas['tools'])
 
     # Auto-detect warehouse ID if not in config
     warehouse_id = cfg.get("warehouse_id")
@@ -114,42 +134,42 @@ def init():
     _bronze = _schema_only(dbutils.widgets.get("bronze_schema"))
     _silver = _schema_only(dbutils.widgets.get("silver_schema"))
     _gold = _schema_only(dbutils.widgets.get("gold_schema"))
+    _tools = _schema_only(dbutils.widgets.get("tools_schema"))
     _target = _schema_only(dbutils.widgets.get("target_schema"))
 
-    # Build all variables (all naming variations used across notebooks)
+    # Build all variables — UPPERCASE convention ONLY (single casing).
+    # Widget names, job base_parameters, and config.yaml keys stay lowercase;
+    # notebooks consume the UPPERCASE variables injected here.
     variables = {
         "cfg": cfg,
         "DATASET_PATH": dataset_path,
-        "dataset_path": dataset_path,
         "CATALOG": catalog,
         "VOLUME_PATH": dbutils.widgets.get("volume_path") or volume_path,
-        "volume_path": dbutils.widgets.get("volume_path") or volume_path,
         "TARGET_SCHEMA": _target,
-        "target_schema": _target,
         # Schema-only variables (widget values = config schema names)
         "BRONZE_SCHEMA": _bronze,
         "SILVER_SCHEMA": _silver,
         "GOLD_SCHEMA": _gold,
+        "TOOLS_SCHEMA": _tools,
         # Full-namespace variables (catalog.schema) — use these in SQL
         "BRONZE": f"{catalog}.{_bronze}",
         "SILVER": f"{catalog}.{_silver}",
         "GOLD": f"{catalog}.{_gold}",
-        "catalog_schema": f"{catalog}.{_target}",
+        "TOOLS": f"{catalog}.{_tools}",
+        # Table names from config (schema-only; combine with catalog.schema
+        # where used, e.g. f"{GOLD}.{AGENT_EVAL_LOG}")
+        "AGENT_EVAL_LOG": tables_cfg.get("agent_eval_log", f"{cfg['app_name'].replace('-', '_')}_log"),
         # Project root (config/, setup/, clinfit-agent/, experiment/ live here)
         "PROJECT_ROOT": PROJECT_ROOT,
-        "BASE_PATH": pipe.get("base_path", PROJECT_ROOT),
-        "base_path": pipe.get("base_path", PROJECT_ROOT),
-        # Folder holding the pipeline notebooks (2..8) used as job tasks
-        "NOTEBOOKS_PATH": pipe.get("notebooks_path", NOTEBOOKS_PATH),
+        "BASE_PATH": run.get("base_path", PROJECT_ROOT),
+        # Folder holding the pipeline notebooks (1-5) used as job tasks
+        "NOTEBOOKS_PATH": run.get("notebooks_path", NOTEBOOKS_PATH),
         "CONFIG_PATH": _find_config_path(),
-        "JOB_NAME": pipe.get("job_name", "MIMIC-IV Medallion Pipeline"),
-        "job_name": pipe.get("job_name", "MIMIC-IV Medallion Pipeline"),
-        "SKIP_EDA": pipe.get("skip_eda", False),
-        "skip_eda": pipe.get("skip_eda", False),
-        "TIMEOUT": pipe.get("timeout_seconds", 1200),
-        "timeout": pipe.get("timeout_seconds", 1200),
+        "JOB_NAME": cfg.get("job_name", f"{cfg['app_name']}-end-to-end-job"),
+        "PIPELINE_NAME": cfg.get("pipeline_name", f"{cfg['app_name']}-pipeline"),
+        "SKIP_EDA": run.get("skip_eda", False),
+        "TIMEOUT": run.get("timeout_seconds", 1200),
         "WAREHOUSE_ID": warehouse_id,
-        "warehouse_id": warehouse_id,
     }
 
     # Inject ALL variables into caller's global scope

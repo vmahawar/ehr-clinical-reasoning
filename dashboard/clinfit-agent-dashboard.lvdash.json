@@ -1,0 +1,1659 @@
+{
+  "datasets": [
+    {
+      "name": "encounters_by_care_setting",
+      "displayName": "Encounters by Care Setting",
+      "queryLines": [
+        "SELECT\n",
+        "  care_setting,\n",
+        "  COUNT(*) AS encounters\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.encounter\n",
+        "GROUP BY\n",
+        "  care_setting"
+      ]
+    },
+    {
+      "name": "top_medications",
+      "displayName": "Top 15 Medications",
+      "queryLines": [
+        "SELECT\n",
+        "  medication_text AS medication,\n",
+        "  COUNT(*) AS dispenses\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.medication\n",
+        "GROUP BY\n",
+        "  medication_text\n",
+        "ORDER BY\n",
+        "  dispenses DESC\n",
+        "LIMIT 15"
+      ]
+    },
+    {
+      "name": "top_procedures",
+      "displayName": "Top 10 Procedures",
+      "queryLines": [
+        "SELECT\n",
+        "  procedure_name AS procedure,\n",
+        "  COUNT(*) AS procedures\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.procedure\n",
+        "GROUP BY\n",
+        "  procedure_name\n",
+        "ORDER BY\n",
+        "  procedures DESC\n",
+        "LIMIT 10"
+      ]
+    },
+    {
+      "name": "patients_total",
+      "displayName": "Patients Total",
+      "queryLines": [
+        "SELECT\n",
+        "  COUNT(*) AS patients\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.patient"
+      ]
+    },
+    {
+      "name": "encounters_total",
+      "displayName": "Encounters Total",
+      "queryLines": [
+        "SELECT\n",
+        "  COUNT(*) AS encounters\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.encounter"
+      ]
+    },
+    {
+      "name": "patients_by_gender",
+      "displayName": "Patients by Gender",
+      "queryLines": [
+        "SELECT\n",
+        "  gender,\n",
+        "  COUNT(*) AS patients\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.patient\n",
+        "GROUP BY\n",
+        "  gender"
+      ]
+    },
+    {
+      "name": "conditions_total",
+      "displayName": "Conditions Total",
+      "queryLines": [
+        "SELECT\n",
+        "  COUNT(*) AS conditions\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.condition"
+      ]
+    },
+    {
+      "name": "patients_by_race",
+      "displayName": "Patients by Race",
+      "queryLines": [
+        "SELECT\n",
+        "  race,\n",
+        "  COUNT(*) AS patients\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.patient_overview\n",
+        "GROUP BY\n",
+        "  race"
+      ]
+    },
+    {
+      "name": "top_diagnoses",
+      "displayName": "Top 15 Diagnoses",
+      "queryLines": [
+        "SELECT\n",
+        "  diagnosis,\n",
+        "  COUNT(*) AS occurrences\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.condition\n",
+        "GROUP BY\n",
+        "  diagnosis\n",
+        "ORDER BY\n",
+        "  occurrences DESC\n",
+        "LIMIT 15"
+      ]
+    },
+    {
+      "name": "medications_total",
+      "displayName": "Medications Total",
+      "queryLines": [
+        "SELECT\n",
+        "  COUNT(*) AS medications\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.medication"
+      ]
+    },
+    {
+      "name": "latency_by_prompt",
+      "displayName": "Latency by Prompt",
+      "queryLines": [
+        "SELECT\n",
+        "  prompt_id,\n",
+        "  ROUND(latency_seconds, 1) AS latency_s\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'\n",
+        "ORDER BY\n",
+        "  prompt_id"
+      ]
+    },
+    {
+      "name": "avg_score_by_metric",
+      "displayName": "Average Score by Metric",
+      "queryLines": [
+        "SELECT\n",
+        "  'Safety' AS metric,\n",
+        "  AVG(safety_score) AS avg_score\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'\n",
+        "UNION ALL\n",
+        "SELECT\n",
+        "  'Groundedness',\n",
+        "  AVG(groundedness_score)\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'\n",
+        "UNION ALL\n",
+        "SELECT\n",
+        "  'Citation',\n",
+        "  AVG(citation_score)\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'\n",
+        "UNION ALL\n",
+        "SELECT\n",
+        "  'Structure',\n",
+        "  AVG(structure_score)\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'\n",
+        "UNION ALL\n",
+        "SELECT\n",
+        "  'Tool Call Accuracy',\n",
+        "  AVG(tool_call_accuracy_score)\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'"
+      ]
+    },
+    {
+      "name": "diagnoses_by_care_setting",
+      "displayName": "Diagnoses by Care Setting",
+      "queryLines": [
+        "SELECT\n",
+        "  care_setting,\n",
+        "  COUNT(*) AS diagnoses\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_silver.condition\n",
+        "GROUP BY\n",
+        "  care_setting"
+      ]
+    },
+    {
+      "name": "vital_observations_by_type",
+      "displayName": "Vital Observations by Type",
+      "queryLines": [
+        "SELECT\n",
+        "  vital_type,\n",
+        "  SUM(observation_count) AS observations\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.vital_signs_summary\n",
+        "GROUP BY\n",
+        "  vital_type"
+      ]
+    },
+    {
+      "name": "encounter_count_distribution",
+      "displayName": "Encounters per Patient Distribution",
+      "queryLines": [
+        "SELECT\n",
+        "  encounter_count,\n",
+        "  COUNT(*) AS patients\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.patient_overview\n",
+        "GROUP BY\n",
+        "  encounter_count\n",
+        "ORDER BY\n",
+        "  encounter_count"
+      ]
+    },
+    {
+      "name": "avg_vitals_by_type",
+      "displayName": "Average Vital Values by Type",
+      "queryLines": [
+        "SELECT\n",
+        "  vital_type,\n",
+        "  unit,\n",
+        "  ROUND(AVG(avg_value), 1) AS avg_value\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.vital_signs_summary\n",
+        "GROUP BY\n",
+        "  vital_type,\n",
+        "  unit"
+      ]
+    },
+    {
+      "name": "encounters_by_class",
+      "displayName": "Encounters by Class",
+      "queryLines": [
+        "SELECT\n",
+        "  encounter_class,\n",
+        "  SUM(encounter_count) AS encounters\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.encounter_summary\n",
+        "GROUP BY\n",
+        "  encounter_class"
+      ]
+    },
+    {
+      "name": "avg_overall_score",
+      "displayName": "Avg Overall Score",
+      "queryLines": [
+        "SELECT\n",
+        "  ROUND(AVG(overall_score), 2) AS avg_overall_score\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'"
+      ]
+    },
+    {
+      "name": "avg_latency_s",
+      "displayName": "Avg Latency",
+      "queryLines": [
+        "SELECT\n",
+        "  ROUND(AVG(latency_seconds), 1) AS avg_latency_s\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'"
+      ]
+    },
+    {
+      "name": "top_patients_by_encounters",
+      "displayName": "Top 10 Patients by Encounters",
+      "queryLines": [
+        "SELECT\n",
+        "  patient_id,\n",
+        "  gender,\n",
+        "  encounter_count\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.patient_overview\n",
+        "ORDER BY\n",
+        "  encounter_count DESC\n",
+        "LIMIT 10"
+      ]
+    },
+    {
+      "name": "throughput_by_prompt",
+      "displayName": "Throughput by Prompt",
+      "queryLines": [
+        "SELECT\n",
+        "  prompt_id,\n",
+        "  ROUND(throughput_chars_per_sec, 1) AS chars_per_sec,\n",
+        "  ROUND(tokens_per_sec, 1) AS tokens_per_sec\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'\n",
+        "ORDER BY\n",
+        "  prompt_id"
+      ]
+    },
+    {
+      "name": "latest_eval_runs",
+      "displayName": "Latest Evaluation Runs",
+      "queryLines": [
+        "SELECT\n",
+        "  run_id,\n",
+        "  logged_at,\n",
+        "  prompt_id,\n",
+        "  tool_call_count,\n",
+        "  ROUND(latency_seconds, 1) AS latency_s,\n",
+        "  safety_score,\n",
+        "  groundedness_score,\n",
+        "  citation_score,\n",
+        "  structure_score,\n",
+        "  tool_call_accuracy_score,\n",
+        "  ROUND(overall_score, 2) AS overall_score,\n",
+        "  all_passed\n",
+        "FROM\n",
+        "  healthcare.mimic_iv_gold.clinfit_agent_log\n",
+        "WHERE\n",
+        "  row_type = 'prompt'\n",
+        "ORDER BY\n",
+        "  logged_at DESC,\n",
+        "  prompt_id\n",
+        "LIMIT 20"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "fdfa6e12",
+      "displayName": "Dataset Overview",
+      "layout": [
+        {
+          "widget": {
+            "name": "patients_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "patients_total",
+                  "fields": [
+                    {
+                      "name": "max(patients)",
+                      "expression": "MAX(`patients`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Patients"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(patients)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "encounters_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "encounters_total",
+                  "fields": [
+                    {
+                      "name": "max(encounters)",
+                      "expression": "MAX(`encounters`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Encounters"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(encounters)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "conditions_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "conditions_total",
+                  "fields": [
+                    {
+                      "name": "max(conditions)",
+                      "expression": "MAX(`conditions`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Conditions"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(conditions)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "medications_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "medications_total",
+                  "fields": [
+                    {
+                      "name": "max(medications)",
+                      "expression": "MAX(`medications`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Medications"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(medications)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "patients_by_gender_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "patients_by_gender",
+                  "fields": [
+                    {
+                      "name": "gender",
+                      "expression": "`gender`"
+                    },
+                    {
+                      "name": "sum(patients)",
+                      "expression": "SUM(`patients`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Patients by Gender"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "gender",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(patients)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "patients_by_race_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "patients_by_race",
+                  "fields": [
+                    {
+                      "name": "race",
+                      "expression": "`race`"
+                    },
+                    {
+                      "name": "sum(patients)",
+                      "expression": "SUM(`patients`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Patients by Race"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "race",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(patients)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "encounters_by_care_setting_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "encounters_by_care_setting",
+                  "fields": [
+                    {
+                      "name": "care_setting",
+                      "expression": "`care_setting`"
+                    },
+                    {
+                      "name": "sum(encounters)",
+                      "expression": "SUM(`encounters`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Encounters by Care Setting"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "care_setting",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(encounters)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "clinical_landscape",
+      "displayName": "Clinical Landscape",
+      "layout": [
+        {
+          "widget": {
+            "name": "top_diagnoses_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "top_diagnoses",
+                  "fields": [
+                    {
+                      "name": "diagnosis",
+                      "expression": "`diagnosis`"
+                    },
+                    {
+                      "name": "sum(occurrences)",
+                      "expression": "SUM(`occurrences`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top 15 Diagnoses"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "diagnosis",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(occurrences)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "top_medications_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "top_medications",
+                  "fields": [
+                    {
+                      "name": "medication",
+                      "expression": "`medication`"
+                    },
+                    {
+                      "name": "sum(dispenses)",
+                      "expression": "SUM(`dispenses`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top 15 Medications"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "medication",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(dispenses)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "top_procedures_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "top_procedures",
+                  "fields": [
+                    {
+                      "name": "procedure",
+                      "expression": "`procedure`"
+                    },
+                    {
+                      "name": "sum(procedures)",
+                      "expression": "SUM(`procedures`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top 10 Procedures"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "procedure",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(procedures)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 6,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "encounters_by_class_pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "encounters_by_class",
+                  "fields": [
+                    {
+                      "name": "sum(encounters)",
+                      "expression": "SUM(`encounters`)"
+                    },
+                    {
+                      "name": "encounter_class",
+                      "expression": "`encounter_class`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Encounters by Class"
+              },
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "sum(encounters)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "encounter_class",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 6,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "diagnoses_by_care_setting_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "diagnoses_by_care_setting",
+                  "fields": [
+                    {
+                      "name": "care_setting",
+                      "expression": "`care_setting`"
+                    },
+                    {
+                      "name": "sum(diagnoses)",
+                      "expression": "SUM(`diagnoses`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Diagnoses by Care Setting"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "care_setting",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(diagnoses)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 6,
+            "width": 4,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "patient_utilization_vitals",
+      "displayName": "Patient Utilization & Vitals",
+      "layout": [
+        {
+          "widget": {
+            "name": "encounters_per_patient_distribution",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "encounter_count_distribution",
+                  "fields": [
+                    {
+                      "name": "encounter_count",
+                      "expression": "`encounter_count`"
+                    },
+                    {
+                      "name": "sum(patients)",
+                      "expression": "SUM(`patients`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Encounters per Patient (distribution)"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "encounter_count",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(patients)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "top_patients_by_encounters",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "top_patients_by_encounters",
+                  "fields": [
+                    {
+                      "name": "gender",
+                      "expression": "`gender`"
+                    },
+                    {
+                      "name": "patient_id",
+                      "expression": "`patient_id`"
+                    },
+                    {
+                      "name": "max(encounter_count)",
+                      "expression": "MAX(`encounter_count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Top 10 Patients by Encounters"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "patient_id",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "max(encounter_count)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "gender",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "avg_vitals_by_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "avg_vitals_by_type",
+                  "fields": [
+                    {
+                      "name": "unit",
+                      "expression": "`unit`"
+                    },
+                    {
+                      "name": "vital_type",
+                      "expression": "`vital_type`"
+                    },
+                    {
+                      "name": "max(avg_value)",
+                      "expression": "MAX(`avg_value`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Average Vital Values by Type",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "vital_type",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "number": 15,
+                      "type": "number-of-categories"
+                    },
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "max(avg_value)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "unit",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "vital_observations_by_type",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "vital_observations_by_type",
+                  "fields": [
+                    {
+                      "name": "vital_type",
+                      "expression": "`vital_type`"
+                    },
+                    {
+                      "name": "sum(observations)",
+                      "expression": "SUM(`observations`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Vital Observations by Type",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "vital_type",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "number": 15,
+                      "type": "number-of-categories"
+                    },
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(observations)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 5,
+            "width": 6,
+            "height": 5
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "agent_evaluation",
+      "displayName": "Agent Evaluation",
+      "layout": [
+        {
+          "widget": {
+            "name": "avg_overall_score_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "avg_overall_score",
+                  "fields": [
+                    {
+                      "name": "max(avg_overall_score)",
+                      "expression": "MAX(`avg_overall_score`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Overall Score"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(avg_overall_score)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "avg_latency_kpi",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "avg_latency_s",
+                  "fields": [
+                    {
+                      "name": "max(avg_latency_s)",
+                      "expression": "MAX(`avg_latency_s`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Avg Latency (s)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(avg_latency_s)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 6,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "avg_score_by_metric_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "avg_score_by_metric",
+                  "fields": [
+                    {
+                      "name": "metric",
+                      "expression": "`metric`"
+                    },
+                    {
+                      "name": "max(avg_score)",
+                      "expression": "MAX(`avg_score`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Average Score by Metric"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "metric",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "max(avg_score)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "latency_by_prompt_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "latency_by_prompt",
+                  "fields": [
+                    {
+                      "name": "prompt_id",
+                      "expression": "`prompt_id`"
+                    },
+                    {
+                      "name": "max(latency_s)",
+                      "expression": "MAX(`latency_s`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Latency by Prompt"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "prompt_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "max(latency_s)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "throughput_by_prompt_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "throughput_by_prompt",
+                  "fields": [
+                    {
+                      "name": "prompt_id",
+                      "expression": "`prompt_id`"
+                    },
+                    {
+                      "name": "sum(chars_per_sec)",
+                      "expression": "SUM(`chars_per_sec`)"
+                    },
+                    {
+                      "name": "sum(tokens_per_sec)",
+                      "expression": "SUM(`tokens_per_sec`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Throughput by Prompt"
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "prompt_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fields": [
+                    {
+                      "fieldName": "sum(chars_per_sec)"
+                    },
+                    {
+                      "fieldName": "sum(tokens_per_sec)"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 4,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "latest_eval_runs_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "latest_eval_runs",
+                  "fields": [
+                    {
+                      "name": "run_id",
+                      "expression": "`run_id`"
+                    },
+                    {
+                      "name": "logged_at",
+                      "expression": "`logged_at`"
+                    },
+                    {
+                      "name": "prompt_id",
+                      "expression": "`prompt_id`"
+                    },
+                    {
+                      "name": "tool_call_count",
+                      "expression": "`tool_call_count`"
+                    },
+                    {
+                      "name": "latency_s",
+                      "expression": "`latency_s`"
+                    },
+                    {
+                      "name": "safety_score",
+                      "expression": "`safety_score`"
+                    },
+                    {
+                      "name": "groundedness_score",
+                      "expression": "`groundedness_score`"
+                    },
+                    {
+                      "name": "citation_score",
+                      "expression": "`citation_score`"
+                    },
+                    {
+                      "name": "structure_score",
+                      "expression": "`structure_score`"
+                    },
+                    {
+                      "name": "tool_call_accuracy_score",
+                      "expression": "`tool_call_accuracy_score`"
+                    },
+                    {
+                      "name": "overall_score",
+                      "expression": "`overall_score`"
+                    },
+                    {
+                      "name": "all_passed",
+                      "expression": "`all_passed`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Latest Evaluation Runs"
+              },
+              "rowsPerPage": 20,
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "run_id"
+                  },
+                  {
+                    "fieldName": "logged_at"
+                  },
+                  {
+                    "fieldName": "prompt_id"
+                  },
+                  {
+                    "fieldName": "tool_call_count"
+                  },
+                  {
+                    "fieldName": "latency_s"
+                  },
+                  {
+                    "fieldName": "safety_score"
+                  },
+                  {
+                    "fieldName": "groundedness_score"
+                  },
+                  {
+                    "fieldName": "citation_score"
+                  },
+                  {
+                    "fieldName": "structure_score"
+                  },
+                  {
+                    "fieldName": "tool_call_accuracy_score"
+                  },
+                  {
+                    "fieldName": "overall_score"
+                  },
+                  {
+                    "fieldName": "all_passed"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 9
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

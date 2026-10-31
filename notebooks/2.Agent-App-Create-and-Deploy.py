@@ -13,7 +13,7 @@
 # MAGIC
 # MAGIC * Snapshot mode: every run deploys a fresh snapshot of `/Workspace/.../clinfit-agent/` (includes `app.yaml` + DAB `databricks.yml`)
 # MAGIC * Compute: `app_compute_size` from config (default MEDIUM)
-# MAGIC * Resources (11): AI Gateway model service (EXECUTE), MLflow experiment (CAN_EDIT), 7 gold UC functions (EXECUTE), gold `patient_overview` table (SELECT), SQL warehouse (CAN_USE)
+# MAGIC * Resources (11): AI Gateway model service (EXECUTE), MLflow experiment (CAN_EDIT), 7 UC tool functions from the tools schema (EXECUTE), gold `patient_overview` table (SELECT), SQL warehouse (CAN_USE)
 # MAGIC
 # MAGIC **Idempotent create-or-update (safe for job runs):**
 # MAGIC * App missing → created, started, and deployed.
@@ -42,12 +42,12 @@ sys.path.insert(0, "../setup")
 if 'setup' in sys.modules:
     importlib.reload(sys.modules['setup'])
 from setup import init
-init()  # Injects CATALOG, GOLD, BASE_PATH (= project root), WAREHOUSE_ID, etc.
+init()  # Injects CATALOG, GOLD, TOOLS, BASE_PATH (= project root), WAREHOUSE_ID, etc.
 
 # ── App configuration (from config.yaml) ──────────────────
 APP_NAME = cfg.get("app_name", "clinfit-agent")
 APP_DESCRIPTION = "ClinFit-Agent — multi-agent clinical reasoning and fitness assessment from MIMIC-IV EHRs"
-APP_SOURCE = f"{BASE_PATH}/clinfit-agent"      # DAB project folder (app.yaml + databricks.yml + source)
+APP_SOURCE = f"{BASE_PATH}/{APP_NAME}"          # DAB project folder (app.yaml + databricks.yml + source) — derived from app_name
 APP_COMPUTE_SIZE = cfg.get("app_compute_size", "MEDIUM")
 
 # Job parameter / widget: "true" deletes an existing app and rebuilds it from scratch
@@ -147,6 +147,63 @@ print(f"\nApp LLM service: {SERVICE_FULL}")
 
 # COMMAND ----------
 
+# DBTITLE 1,Ensure Tool Functions & Eval Log
+# MAGIC %md
+# MAGIC ## 1c. Ensure UC Tool Functions & Evaluation Log
+# MAGIC
+# MAGIC Runs as the **first post-pipeline task**: `etl_pipeline` (this job's first task) has just built the gold tables, so the 7 UC tool functions can now be created/replaced (idempotent) in the dedicated **tools schema** — they are the app's tools, and the app resources below grant EXECUTE on them. On a fresh workspace this is what actually creates them (0.Environment-Setup skips function creation when the gold layer isn't built yet).
+# MAGIC
+# MAGIC Also ensures the evaluation log table exists (appended by the `agent_evaluation` task, read by the dashboard).
+# MAGIC
+
+# COMMAND ----------
+
+# DBTITLE 1,Ensure Tool Functions & Eval Log
+# ── Ensure the UC tool functions + evaluation log (idempotent) ─
+# etl_pipeline has just built the gold tables, so the function bodies'
+# references now resolve. Same logic as 0.Environment-Setup's tool-functions
+# cell: {TOOLS} / {GOLD} / {AGENT_EVAL_LOG} placeholders from config.yaml.
+import os
+
+def run_setup_sql(rel_path, label):
+    """Execute a setup SQL file with {TOOLS}/{GOLD}/{AGENT_EVAL_LOG} substituted."""
+    path = os.path.join(PROJECT_ROOT, rel_path)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"{label} SQL file not found: {path}")
+    with open(path) as f:
+        sql = f.read()
+    for token, value in (("{TOOLS}", TOOLS), ("{GOLD}", GOLD), ("{AGENT_EVAL_LOG}", AGENT_EVAL_LOG)):
+        sql = sql.replace(token, value)
+    # Drop full-line comments first, then split on ';' outside quoted strings
+    body_sql = "\n".join(
+        line for line in sql.splitlines() if not line.lstrip().startswith("--")
+    )
+    statements, buf, in_str = [], [], False
+    for ch in body_sql:
+        if ch == "'":
+            in_str = not in_str
+            buf.append(ch)
+        elif ch == ";" and not in_str:
+            statements.append("".join(buf))
+            buf = []
+        else:
+            buf.append(ch)
+    statements = [s for s in (stmt.strip() for stmt in statements) if s]
+    for stmt in statements:
+        spark.sql(stmt)
+    print(f"  ✓ {label}: {len(statements)} statement(s) ({rel_path})")
+
+run_setup_sql("tools/gold_functions.sql", f"UC tool functions -> {TOOLS}")
+run_setup_sql("setup/agent_eval_log.sql", f"{AGENT_EVAL_LOG} table")
+
+# Fail fast if the functions didn't land (the app resources below need them)
+spark.sql(f"USE CATALOG {CATALOG}")  # SHOW USER FUNCTIONS needs the catalog current
+_fns = [r["function"] for r in spark.sql(f"SHOW USER FUNCTIONS IN {TOOLS_SCHEMA}").collect()]
+assert len(_fns) >= 7, f"expected >=7 tool functions in {TOOLS}, found {len(_fns)}: {_fns}"
+print(f"Tool functions ready in {TOOLS}: {len(_fns)}")
+
+# COMMAND ----------
+
 # DBTITLE 1,Build Resources
 # MAGIC %md
 # MAGIC ## 2. Build App Resources
@@ -231,8 +288,8 @@ app_resources = [
     {"name": "app-experiment",
      "experiment": {"experiment_id": exp.experiment_id, "permission": "CAN_EDIT"}},
 ] + [
-    # 3–9. Gold UC functions (agent tools; resource names must be 2–30 chars)
-    ucs(f"gold-function-{s}", f"{GOLD}.{fn}", "FUNCTION", "EXECUTE")
+    # 3–9. UC tool functions (agent tools; live in the tools schema; resource names 2–30 chars)
+    ucs(f"gold-function-{s}", f"{TOOLS}.{fn}", "FUNCTION", "EXECUTE")
     for s, fn in GOLD_FUNCTIONS
 ] + [
     # 10. Gold table

@@ -2,10 +2,10 @@
 ehr-multi-agent - Clinical Context Tools (Gold Layer)
 ====================================================
 Function tools that call Unity Catalog SQL functions in the
-healthcare.mimic_iv_gold schema. These functions query the
-pre-aggregated gold tables, which are already flattened and
-cleaned - much simpler and more reliable than querying raw
-FHIR bronze tables.
+tools schema (healthcare.clinfit_agent_tools). These functions
+query the pre-aggregated gold tables, which are already
+flattened and cleaned - much simpler and more reliable than
+querying raw FHIR bronze tables.
 """
 
 import json
@@ -17,8 +17,14 @@ ws = WorkspaceClient()
 
 # valueFrom: gold-table-patient-overview resolves to the full table name
 # (catalog.schema.table); strip the table name to get the schema namespace.
-_gold_ref = os.getenv("MIMIC_GOLD_SCHEMA", "healthcare.mimic_iv_gold.patient_overview")
+_gold_ref = os.getenv("GOLD_TABLE_REF", "healthcare.clinfit_agent_gold.patient_overview")
 GOLD_SCHEMA = _gold_ref.rsplit(".", 1)[0] if _gold_ref.count(".") >= 2 else _gold_ref
+
+# valueFrom: gold-function-clinical-ctx resolves to the full UC function name
+# (catalog.schema.function); strip the function name to get the tools
+# schema where the 7 agent tool functions live (see tools/gold_functions.sql).
+_tools_ref = os.getenv("TOOLS_FUNCTION_REF", "healthcare.clinfit_agent_tools.get_clinical_context")
+TOOLS_SCHEMA = _tools_ref.rsplit(".", 1)[0] if _tools_ref.count(".") >= 2 else _tools_ref
 
 # --- Warehouse resolution ----------------------------------------------
 _warehouse_id: str | None = None
@@ -132,7 +138,7 @@ def _run_function(func_name: str, patient_id: str) -> str:
             "error": "No SQL warehouse available. Set WAREHOUSE_ID env var."
         })
 
-    sql = f"SELECT {GOLD_SCHEMA}.{func_name}('{patient_id}') AS result"
+    sql = f"SELECT {TOOLS_SCHEMA}.{func_name}('{patient_id}') AS result"
 
     try:
         resp = ws.statement_execution.execute_statement(

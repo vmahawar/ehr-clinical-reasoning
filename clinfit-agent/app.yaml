@@ -3,8 +3,10 @@ env:
     valueFrom: serving-endpoint
   - name: MLFLOW_EXPERIMENT_ID
     valueFrom: app-experiment
-  - name: MIMIC_GOLD_SCHEMA
+  - name: GOLD_TABLE_REF
     valueFrom: gold-table-patient-overview
+  - name: TOOLS_FUNCTION_REF
+    valueFrom: gold-function-clinical-ctx
   - name: WAREHOUSE_ID
     valueFrom: sql-warehouse
 

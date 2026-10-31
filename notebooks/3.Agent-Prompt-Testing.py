@@ -5,9 +5,9 @@
 # MAGIC
 # MAGIC This notebook contains sample prompts for testing the **ClinFit-Agent** clinical reasoning agent (multi-agent system for clinical reasoning and fitness assessment from MIMIC-IV EHRs).
 # MAGIC
-# MAGIC The agent is deployed as the clinfit-agent Databricks App — created by `6.Agent-App-Create-Deploy` (which prints the live URL). The agent uses **Llama 4 Maverick** with a manual tool-calling loop to query pre-aggregated MIMIC-IV gold tables via Unity Catalog functions.
+# MAGIC The agent is deployed as the clinfit-agent Databricks App — created by `2.Agent-App-Create-and-Deploy` (which prints the live URL). The agent uses **Llama 4 Maverick** with a manual tool-calling loop to query pre-aggregated MIMIC-IV gold tables via Unity Catalog functions.
 # MAGIC
-# MAGIC This notebook is fully self-contained: it calls the LLM via the Databricks AI Gateway and the UC gold functions via Spark SQL directly — no HTTP access to the app needed.
+# MAGIC This notebook is fully self-contained: it calls the LLM via the Databricks AI Gateway and the UC tool functions (tools schema) via Spark SQL directly — no HTTP access to the app needed.
 # MAGIC
 # MAGIC ### Available Agent Tools
 # MAGIC | Tool | Description |
@@ -42,7 +42,14 @@ _auth = _ws.config.authenticate()
 _host = _ws.config.host.rstrip("/")
 _LLM_URL = f"{_host}/ai-gateway/mlflow/v1/chat/completions"
 MODEL = "system.ai.llama-4-maverick"
-GOLD = "healthcare.mimic_iv_gold"
+# Schemas from config.yaml (fall back to the anchored defaults if setup/ is not importable)
+try:
+    from setup import _load_config as _cfg
+    _cfgd = _cfg()
+    GOLD = f"{_cfgd['catalog']}.{_cfgd['schemas']['gold']}"      # gold tables
+    TOOLS = f"{_cfgd['catalog']}.{_cfgd['schemas']['tools']}"   # UC tool functions
+except Exception:
+    GOLD, TOOLS = "healthcare.clinfit_agent_gold", "healthcare.clinfit_agent_tools"
 
 def _llm_chat(messages):
     """Call the LLM via Databricks AI Gateway and return the content string."""
@@ -55,10 +62,10 @@ def _llm_chat(messages):
     resp.raise_for_status()
     return resp.json()["choices"][0]["message"]["content"] or ""
 
-# --- Tool functions (call UC gold functions via Spark SQL) ---------------
+# --- Tool functions (call UC tool functions in the tools schema) ----------
 def _call_uc(func_name, patient_id):
-    """Call a UC gold function and return the JSON result string."""
-    row = spark.sql(f"SELECT {GOLD}.{func_name}('{patient_id}') AS r").collect()[0]
+    """Call a UC tool function (tools schema) and return the JSON result string."""
+    row = spark.sql(f"SELECT {TOOLS}.{func_name}('{patient_id}') AS r").collect()[0]
     return row["r"] if row["r"] else json.dumps([])
 
 def list_all_patients():
@@ -146,16 +153,12 @@ _TOOL_CALL_RE = re.compile(r'10100\s*(\{.*?\})\s*10101', re.DOTALL)
 
 # --- MLflow tracking (same experiment as the deployed app) ----------------
 # Resolves the experiment from config.yaml (suffix match, same logic as
-# 6.Agent-App-Create-Deploy). Runs from this notebook are tagged so they're
+# 2.Agent-App-Create-and-Deploy). Runs from this notebook are tagged so they're
 # distinguishable from the live app's runs in the experiment.
 mlflow.set_tracking_uri("databricks")
 try:
-    import os, yaml
-    # Notebook lives in <project>/notebooks/ -> config is one level up
-    _cfg_path = next(p for p in ("../config/config.yaml", "config/config.yaml") if os.path.exists(p))
-    with open(_cfg_path) as _f:
-        _cfg = yaml.safe_load(_f)
-    _EXP_NAME = _cfg["experiment_name"]
+    from setup import _load_config  # same loader as init(): {app_name} placeholders resolved
+    _EXP_NAME = _load_config()["experiment_name"]
 except Exception:
     _EXP_NAME = "experiment/clinfit-agent-experiment"
 _exp = mlflow.get_experiment_by_name(_EXP_NAME)
@@ -178,7 +181,7 @@ def _track_notebook_run(func):
     def wrapper(prompt, print_response=True):
         with mlflow.start_run(nested=True):
             mlflow.set_tag("source", "notebook")
-            mlflow.set_tag("run_origin", "7.Agent-Prompt-Testing")
+            mlflow.set_tag("run_origin", "3.Agent-Prompt-Testing")
             mlflow.log_param("model", MODEL)
             mlflow.log_param("prompt", prompt[:1000])
             result = func(prompt, print_response=False)

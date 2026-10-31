@@ -6,10 +6,13 @@ variables:
     description: "Unity Catalog containing MIMIC-IV tables"
     default: healthcare
   gold_schema:
-    description: "Gold schema with pre-aggregated clinical tables and UC functions"
-    default: mimic_iv_gold
+    description: "Gold schema with pre-aggregated clinical tables"
+    default: clinfit_agent_gold
+  tools_schema:
+    description: "Schema holding the app's UC tool functions (created by 0.Environment-Setup)"
+    default: clinfit_agent_tools
   warehouse_id:
-    description: "SQL Warehouse ID — auto-detected by notebook 6 if omitted. Set only if deploying via DAB bundle."
+    description: "SQL Warehouse ID — auto-detected by notebook 2 if omitted. Set only if deploying via DAB bundle."
   model_service_schema:
     description: "Schema holding the app's AI Gateway model service (routes to system.ai.llama-4-maverick)"
     default: agent_services
@@ -37,37 +40,37 @@ resources:
             permission: CAN_EDIT
         - name: gold-function-overview
           uc_securable:
-            securable_full_name: ${var.catalog_name}.${var.gold_schema}.get_patient_overview
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_overview
             securable_type: FUNCTION
             permission: EXECUTE
         - name: gold-function-encounters
           uc_securable:
-            securable_full_name: ${var.catalog_name}.${var.gold_schema}.get_patient_encounters
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_encounters
             securable_type: FUNCTION
             permission: EXECUTE
         - name: gold-function-conditions
           uc_securable:
-            securable_full_name: ${var.catalog_name}.${var.gold_schema}.get_patient_conditions
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_conditions
             securable_type: FUNCTION
             permission: EXECUTE
         - name: gold-function-medications
           uc_securable:
-            securable_full_name: ${var.catalog_name}.${var.gold_schema}.get_patient_medications
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_medications
             securable_type: FUNCTION
             permission: EXECUTE
         - name: gold-function-procedures
           uc_securable:
-            securable_full_name: ${var.catalog_name}.${var.gold_schema}.get_patient_procedures
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_procedures
             securable_type: FUNCTION
             permission: EXECUTE
         - name: gold-function-vitals
           uc_securable:
-            securable_full_name: ${var.catalog_name}.${var.gold_schema}.get_patient_vitals
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_vitals
             securable_type: FUNCTION
             permission: EXECUTE
         - name: gold-function-clinical-ctx
           uc_securable:
-            securable_full_name: ${var.catalog_name}.${var.gold_schema}.get_clinical_context
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_clinical_context
             securable_type: FUNCTION
             permission: EXECUTE
         - name: sql-warehouse

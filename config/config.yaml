@@ -3,18 +3,32 @@
 # Update these values when deploying to a new environment
 # (e.g., Databricks Academy, different workspace)
 
+# ── App identity — single source for all derived names ─────
+# app_name anchors every derived name in this file:
+#   {app_name}            → hyphen form (app, dashboard, job, pipeline, experiment)
+#   {app_name_underscore} → underscore form (Unity Catalog: tables, services)
+# Databricks App names allow only lowercase alphanumerics + hyphens.
+app_name: clinfit-agent
+
 # ── Unity Catalog ──────────────────────────────────────────
 catalog: healthcare
 
 # ── Schema names (just schema, catalog is prepended in code) ─
 schemas:
-  raw: mimic_iv_raw
-  bronze: mimic_iv_bronze
-  silver: mimic_iv_silver
-  gold: mimic_iv_gold
+  raw: "{app_name_underscore}_raw"        # clinfit_agent_raw
+  bronze: "{app_name_underscore}_bronze"  # clinfit_agent_bronze
+  silver: "{app_name_underscore}_silver"  # clinfit_agent_silver
+  gold: "{app_name_underscore}_gold"        # clinfit_agent_gold
+  tools: "{app_name_underscore}_tools"    # clinfit_agent_tools — UC SQL functions (the agent's tools) live here; they read the gold tables
+
+# ── Table names ─────────────────────────────────────────────
+# Tables that live outside the medallion build notebooks.
+# Combined with catalog + schema in code (like the schemas above).
+tables:
+  agent_eval_log: "{app_name_underscore}_log"  # clinfit_agent_log — created by the pipeline setup SQL, populated by 4.Agent-Evaluation, read by the dashboard
 
 # ── Raw data source (auto-derived: /Volumes/<catalog>/<raw_schema>/fhir/) ─
-# volume_path: "/Volumes/healthcare/mimic_iv_raw/fhir/"
+# volume_path: "/Volumes/healthcare/clinfit_agent_raw/fhir/"
 
 # ── Bundled dataset (travels with the code) ────────────────
 # MIMIC-IV demo FHIR ndjson.gz files shipped in the project folder.
@@ -32,20 +46,39 @@ dataset_path: dataset/fhir
 # our own model service, which we own (full MANAGE → attachable to the app).
 # Full name is derived: {catalog}.{model_service_schema}.{model_service_name}
 model_service_schema: agent_services
-model_service_name: clinfit_agent_llm
+model_service_name: "{app_name_underscore}_llm"  # clinfit_agent_llm
 
 # ── ClinFit-Agent Databricks App ─────────────────────
-# Created/deployed by 6.Agent-App-Create-Deploy via the
+# Created/deployed by 2.Agent-App-Create-and-Deploy via the
 # Python SDK (the Databricks CLI is not supported from notebook
-# shells). App name must be workspace-unique.
-app_name: clinfit-agent
+# shells). App name must be workspace-unique (see app_name at the top).
+
+# ── Agent Intelligence Dashboard ──────────────────────
+# AI/BI dashboard made available by 5.Agent-Intelligence-Dashboard
+# (reused/verified if present; recreated from the bundled definition
+# file if missing, e.g. on a fresh workspace).
+# The dashboard NAME is not configured — it is derived from app_name
+# above: <app_name>-dashboard (e.g. clinfit-agent-dashboard).
+dashboard:
+  definition_path: "dashboard/{app_name}-dashboard.json"  # clinfit-agent-dashboard.json
 
 # ── MLflow experiment ─────────────────────────────────────
-experiment_name: "experiment/clinfit-agent-experiment"
+experiment_name: "experiment/{app_name}-experiment"  # experiment/clinfit-agent-experiment
 
-# ── Pipeline run settings ────────────────────────────────
-pipeline:
-  job_name: "clinfit-agent-end-to-end-pipeline"
-  # base_path defaults to os.getcwd() if omitted
+# ── End-to-end Job + SDP + run settings ────────────────────────────────
+job_name: "{app_name}-end-to-end-job"  # clinfit-agent-end-to-end-job — Jobs are the
+# orchestration layer in Databricks: this job runs the Spark Declarative
+# Pipeline as its etl_pipeline task and chains notebooks 1-5 (exploration,
+# app deploy, prompt testing, evaluation, dashboard) after it.
+
+# Spark Declarative Pipeline (medallion ETL: bronze/silver/gold), executed
+# by the job's etl_pipeline task — created/verified by 0.Environment-Setup
+# if missing; source SQL in pipeline/{bronze,silver,gold}/.
+pipeline_name: "{app_name}-pipeline"  # clinfit-agent-pipeline
+
+# Notebook run settings — consumed by setup.init()
+# (BASE_PATH, SKIP_EDA, TIMEOUT, NOTEBOOKS_PATH).
+run_settings:
+  # base_path defaults to the project root if omitted
   skip_eda: false        # Set true to skip EDA on re-runs
   timeout_seconds: 1200  # Per-step timeout for child notebooks

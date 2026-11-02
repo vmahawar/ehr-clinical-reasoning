@@ -1,0 +1,94 @@
+# Rendered into databricks.yml by 2.Agent-App-Create-and-Deploy on every run,
+# from config.yaml values — do not edit databricks.yml directly; edit this
+# template (and config.yaml) instead. Mirrors the dashboard template pattern.
+bundle:
+  name: {{app_name_underscore}}
+
+variables:
+  catalog_name:
+    description: "Unity Catalog containing MIMIC-IV tables"
+    default: {{catalog}}
+  gold_schema:
+    description: "Gold schema with pre-aggregated clinical tables"
+    default: {{gold_schema}}
+  tools_schema:
+    description: "Schema holding the app's UC tool functions (created by 0.Environment-Setup)"
+    default: {{tools_schema}}
+  warehouse_id:
+    description: "SQL Warehouse ID — auto-detected by notebook 2 (or set in config.yaml) and rendered here on every run."
+    default: {{warehouse_id}}
+  model_service_schema:
+    description: "Schema holding the app's AI Gateway model service (routes to {{backing_model}})"
+    default: {{model_service_schema}}
+  model_service_name:
+    description: "AI Gateway model service the app calls for the LLM"
+    default: {{model_service_name}}
+
+resources:
+  experiments:
+    {{app_name_underscore}}_experiment:
+      name: {{experiment_name}}
+  apps:
+    ehr_multi_agent:
+      name: agent-${workspace.current_user.id}-${bundle.target}
+      description: "{{app_description}}"
+      source_code_path: ./
+      resources:
+        - name: serving-endpoint
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.model_service_schema}.${var.model_service_name}
+            securable_type: MODEL_SERVICE
+            permission: EXECUTE
+        - name: app-experiment
+          experiment:
+            experiment_id: ${resources.experiments.{{app_name_underscore}}_experiment.id}
+            permission: CAN_EDIT
+        - name: gold-function-overview
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_overview
+            securable_type: FUNCTION
+            permission: EXECUTE
+        - name: gold-function-encounters
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_encounters
+            securable_type: FUNCTION
+            permission: EXECUTE
+        - name: gold-function-conditions
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_conditions
+            securable_type: FUNCTION
+            permission: EXECUTE
+        - name: gold-function-medications
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_medications
+            securable_type: FUNCTION
+            permission: EXECUTE
+        - name: gold-function-procedures
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_procedures
+            securable_type: FUNCTION
+            permission: EXECUTE
+        - name: gold-function-vitals
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_patient_vitals
+            securable_type: FUNCTION
+            permission: EXECUTE
+        - name: gold-function-clinical-ctx
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.tools_schema}.get_clinical_context
+            securable_type: FUNCTION
+            permission: EXECUTE
+        - name: sql-warehouse
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+        - name: gold-table-patient-overview
+          uc_securable:
+            securable_full_name: ${var.catalog_name}.${var.gold_schema}.patient_overview
+            securable_type: TABLE
+            permission: SELECT
+
+targets:
+  dev:
+    mode: development
+    default: true

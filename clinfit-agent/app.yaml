@@ -1,8 +1,14 @@
+# Rendered into app.yaml by 2.Agent-App-Create-and-Deploy on every run, from
+# config.yaml values — do not edit app.yaml directly; edit this template
+# (and config.yaml) instead. Mirrors the dashboard template pattern.
 env:
   - name: SERVING_ENDPOINT_NAME
     valueFrom: serving-endpoint
   - name: MLFLOW_EXPERIMENT_ID
     valueFrom: app-experiment
+  # Agent identity (agent.py: AGENT_NAME, system prompt, trace name)
+  - name: APP_NAME
+    value: "clinfit-agent"
   - name: GOLD_TABLE_REF
     valueFrom: gold-table-patient-overview
   - name: TOOLS_FUNCTION_REF

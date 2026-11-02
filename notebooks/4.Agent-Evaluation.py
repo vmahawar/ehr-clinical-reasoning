@@ -56,9 +56,12 @@ _ws = WorkspaceClient()
 _auth = _ws.config.authenticate()
 _host = _ws.config.host.rstrip("/")
 _LLM_URL = f"{_host}/ai-gateway/mlflow/v1/chat/completions"
-MODEL = "system.ai.llama-4-maverick"
-# Schemas + table names from config.yaml (fall back to the anchored defaults
-# if setup/ is not importable). setup/ lives one level up from notebooks/.
+# Model + schemas + table names from config.yaml (fall back to the anchored
+# defaults if setup/ is not importable). setup/ lives one level up from
+# notebooks/. The LLM is routed through the same AI Gateway model service the
+# deployed app uses ({catalog}.{model_service_schema}.{model_service_name}) —
+# swapping the backing model in config.yaml changes the app, 3.Agent-Prompt-Testing
+# and this notebook together.
 try:
     import sys as _sys
     if "setup" not in _sys.modules:
@@ -68,9 +71,13 @@ try:
     GOLD = f"{_cfgd['catalog']}.{_cfgd['schemas']['gold']}"      # gold tables
     TOOLS = f"{_cfgd['catalog']}.{_cfgd['schemas']['tools']}"   # UC tool functions
     AGENT_EVAL_LOG = _cfgd.get("tables", {}).get("agent_eval_log", "clinfit_agent_log")
+    MODEL = f"{_cfgd['catalog']}.{_cfgd['model_service_schema']}.{_cfgd['model_service_name']}"
+    AGENT_NAME = _cfgd.get("app_name", "clinfit-agent")
 except Exception:
     GOLD, TOOLS = "healthcare.clinfit_agent_gold", "healthcare.clinfit_agent_tools"
     AGENT_EVAL_LOG = "clinfit_agent_log"
+    MODEL = "healthcare.agent_services.clinfit_agent_llm"
+    AGENT_NAME = "clinfit-agent"
 
 def _llm_chat(messages):
     """Call the LLM via Databricks AI Gateway and return the content string."""
@@ -149,7 +156,7 @@ for _n, _m in TOOL_REGISTRY.items():
     _tool_lines.append(f"  - {_n}({_p}) -- {_m['description']}")
 
 SYSTEM_PROMPT = (
-    "You are clinfit-agent, an autonomous clinical reasoning assistant\n"
+    f"You are {AGENT_NAME}, an autonomous clinical reasoning assistant\n"
     "for longitudinal patient fitness assessment and health deterioration\n"
     "prediction from MIMIC-IV electronic health records.\n\n"
     "Your capabilities:\n"
@@ -249,35 +256,25 @@ print("Agent setup complete. ask_agent() is ready (no MLflow tracking wrapper)."
 # MAGIC %md
 # MAGIC ## Evaluation Dataset
 # MAGIC
-# MAGIC The 5 test prompts from `3.Agent-Prompt-Testing`, each annotated with `expected_tools` — the tools the agent should invoke for that prompt. These expectations feed the custom Tool Call Accuracy scorer.
+# MAGIC The 5 test prompts come from `setup/prompts.yaml` — the single source shared with `3.Agent-Prompt-Testing` (so testing and evaluation always use the same prompts) — each annotated with `expected_tools`, the tools the agent should invoke for that prompt. These expectations feed the custom Tool Call Accuracy scorer.
 
 # COMMAND ----------
 
 # DBTITLE 1,Define Eval Dataset
+# The 5 test prompts + expected tools — single source: setup/prompts.yaml,
+# shared with 3.Agent-Prompt-Testing, so testing and evaluation always run
+# the same prompts. `tools` feeds the expected_tools expectation, which the
+# custom Tool Call Accuracy scorer matches on the EXACT prompt string.
+from setup import load_prompts
+PROMPTS = load_prompts()
+
 eval_data = [
-    {
-        "inputs": {"query": "List all patients and pick the one with the most encounters. Give me their full demographic overview."},
-        "expectations": {"expected_tools": ["list_all_patients", "get_patient_overview"]},
-    },
-    {
-        "inputs": {"query": "Find a male patient with a high number of conditions. Pull their encounters, conditions, and medications, then summarize their clinical profile."},
-        "expectations": {"expected_tools": ["list_all_patients", "get_patient_encounters", "get_patient_conditions", "get_patient_medications"]},
-    },
-    {
-        "inputs": {"query": "I need a full clinical workup for a patient with the most medication records. Retrieve their overview, encounters, conditions, medications, procedures, vitals, and clinical context — then give me a clinical reasoning summary highlighting any risk factors."},
-        "expectations": {"expected_tools": ["list_all_patients", "get_patient_overview", "get_patient_encounters", "get_patient_conditions", "get_patient_medications", "get_patient_procedures", "get_patient_vitals", "get_clinical_context"]},
-    },
-    {
-        "inputs": {"query": "Identify a patient with multiple chronic conditions and frequent encounters. Based on their conditions, medications, and vitals, assess whether this patient would be a candidate for a high-stakes fitness evaluation. What red flags would you flag?"},
-        "expectations": {"expected_tools": ["list_all_patients", "get_patient_conditions", "get_patient_medications", "get_patient_vitals", "get_patient_encounters"]},
-    },
-    {
-        "inputs": {"query": "Find a patient who has been prescribed cardiovascular medications. What conditions do they have, and what do their vital signs suggest about their cardiovascular health?"},
-        "expectations": {"expected_tools": ["list_all_patients", "get_patient_medications", "get_patient_conditions", "get_patient_vitals"]},
-    },
+    {"inputs": {"query": p["prompt"]},
+     "expectations": {"expected_tools": p["tools"]}}
+    for p in PROMPTS
 ]
 
-print(f"Eval dataset: {len(eval_data)} prompts")
+print(f"Eval dataset: {len(eval_data)} prompts (from setup/prompts.yaml)")
 for i, d in enumerate(eval_data, 1):
     print(f"  Prompt {i}: {len(d['expectations']['expected_tools'])} expected tools — {', '.join(d['expectations']['expected_tools'])}")
 

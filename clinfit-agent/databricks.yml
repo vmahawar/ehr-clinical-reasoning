@@ -1,3 +1,6 @@
+# Rendered into databricks.yml by 2.Agent-App-Create-and-Deploy on every run,
+# from config.yaml values — do not edit databricks.yml directly; edit this
+# template (and config.yaml) instead. Mirrors the dashboard template pattern.
 bundle:
   name: clinfit_agent
 
@@ -12,9 +15,10 @@ variables:
     description: "Schema holding the app's UC tool functions (created by 0.Environment-Setup)"
     default: clinfit_agent_tools
   warehouse_id:
-    description: "SQL Warehouse ID — auto-detected by notebook 2 if omitted. Set only if deploying via DAB bundle."
+    description: "SQL Warehouse ID — auto-detected by notebook 2 (or set in config.yaml) and rendered here on every run."
+    default: 8f35ced26a1392cf
   model_service_schema:
-    description: "Schema holding the app's AI Gateway model service (routes to system.ai.llama-4-maverick)"
+    description: "Schema holding the app's AI Gateway model service (routes to models/system.ai.llama-4-maverick)"
     default: agent_services
   model_service_name:
     description: "AI Gateway model service the app calls for the LLM"
@@ -33,6 +37,7 @@ resources:
         - name: serving-endpoint
           uc_securable:
             securable_full_name: ${var.catalog_name}.${var.model_service_schema}.${var.model_service_name}
+            securable_type: MODEL_SERVICE
             permission: EXECUTE
         - name: app-experiment
           experiment:
@@ -74,8 +79,8 @@ resources:
             securable_type: FUNCTION
             permission: EXECUTE
         - name: sql-warehouse
-          warehouse:
-            warehouse_id: ${var.warehouse_id}
+          sql_warehouse:
+            id: ${var.warehouse_id}
             permission: CAN_USE
         - name: gold-table-patient-overview
           uc_securable:

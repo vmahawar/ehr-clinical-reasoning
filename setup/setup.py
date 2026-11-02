@@ -70,6 +70,28 @@ def get_schema(layer: str) -> str:
     return f"{cfg['catalog']}.{cfg['schemas'][layer]}"
 
 
+def load_prompts() -> list:
+    """Load the shared test prompts (setup/prompts.yaml).
+
+    Single source for 3.Agent-Prompt-Testing (interactive runs) and
+    4.Agent-Evaluation (expected_tools feed the Tool Call Accuracy scorer).
+    Each entry: {name, title, description, tools, prompt}.
+    """
+    import yaml  # already a module dependency
+
+    path = os.path.join(PROJECT_ROOT, "setup", "prompts.yaml")
+    with open(path) as f:
+        data = yaml.safe_load(f)
+    prompts = (data or {}).get("prompts") or []
+    if not prompts:
+        raise ValueError(f"No prompts found in {path} — restore the file from the repo.")
+    for p in prompts:
+        for k in ("name", "prompt", "tools"):
+            if k not in p:
+                raise ValueError(f"Prompt entry missing '{k}' in {path}: {p.get('name', '?')}")
+    return prompts
+
+
 def init():
     """Initialize notebook config from config.yaml.
 

@@ -5,9 +5,9 @@
 # MAGIC
 # MAGIC This notebook contains sample prompts for testing the **ClinFit-Agent** clinical reasoning agent (multi-agent system for clinical reasoning and fitness assessment from MIMIC-IV EHRs).
 # MAGIC
-# MAGIC The agent is deployed as the clinfit-agent Databricks App — created by `2.Agent-App-Create-and-Deploy` (which prints the live URL). The agent uses **Llama 4 Maverick** with a manual tool-calling loop to query pre-aggregated MIMIC-IV gold tables via Unity Catalog functions.
+# MAGIC The agent is deployed as the clinfit-agent Databricks App — created by `2.Agent-App-Create-and-Deploy` (which prints the live URL). The agent routes through the config-driven AI Gateway model service (currently Llama 4 Maverick — swap via `model_service_destination` in config.yaml) with a manual tool-calling loop to query pre-aggregated MIMIC-IV gold tables via Unity Catalog functions.
 # MAGIC
-# MAGIC This notebook is fully self-contained: it calls the LLM via the Databricks AI Gateway and the UC tool functions (tools schema) via Spark SQL directly — no HTTP access to the app needed.
+# MAGIC This notebook is fully self-contained: it calls the LLM via the Databricks AI Gateway and the UC tool functions (tools schema) via Spark SQL directly — no HTTP access to the app needed. The 5 test prompts come from `setup/prompts.yaml` — the single source shared with `4.Agent-Evaluation`, so interactive testing and evaluation always test the same prompts.
 # MAGIC
 # MAGIC ### Available Agent Tools
 # MAGIC | Tool | Description |
@@ -41,9 +41,11 @@ _ws = WorkspaceClient()
 _auth = _ws.config.authenticate()
 _host = _ws.config.host.rstrip("/")
 _LLM_URL = f"{_host}/ai-gateway/mlflow/v1/chat/completions"
-MODEL = "system.ai.llama-4-maverick"
-# Schemas from config.yaml (fall back to the anchored defaults if setup/ is
-# not importable). setup/ lives one level up from notebooks/.
+# Model + schemas from config.yaml (fall back to the anchored defaults if setup/ is
+# not importable). setup/ lives one level up from notebooks/. The LLM is routed
+# through the same AI Gateway model service the deployed app uses
+# ({catalog}.{model_service_schema}.{model_service_name}) — swapping the backing
+# model in config.yaml changes the app and this notebook together.
 try:
     import sys as _sys
     if "setup" not in _sys.modules:
@@ -52,8 +54,17 @@ try:
     _cfgd = _cfg()
     GOLD = f"{_cfgd['catalog']}.{_cfgd['schemas']['gold']}"      # gold tables
     TOOLS = f"{_cfgd['catalog']}.{_cfgd['schemas']['tools']}"   # UC tool functions
+    MODEL = f"{_cfgd['catalog']}.{_cfgd['model_service_schema']}.{_cfgd['model_service_name']}"
+    AGENT_NAME = _cfgd.get("app_name", "clinfit-agent")
 except Exception:
     GOLD, TOOLS = "healthcare.clinfit_agent_gold", "healthcare.clinfit_agent_tools"
+    MODEL = "healthcare.agent_services.clinfit_agent_llm"
+    AGENT_NAME = "clinfit-agent"
+
+# --- Test prompts (setup/prompts.yaml — shared with 4.Agent-Evaluation) ----
+from setup import load_prompts
+PROMPTS = load_prompts()
+print(f"Loaded {len(PROMPTS)} test prompts from setup/prompts.yaml")
 
 def _llm_chat(messages):
     """Call the LLM via Databricks AI Gateway and return the content string."""
@@ -122,7 +133,7 @@ for _n, _m in TOOL_REGISTRY.items():
     _tool_lines.append(f"  - {_n}({_p}) -- {_m['description']}")
 
 SYSTEM_PROMPT = (
-    "You are clinfit-agent, an autonomous clinical reasoning assistant\n"
+    f"You are {AGENT_NAME}, an autonomous clinical reasoning assistant\n"
     "for longitudinal patient fitness assessment and health deterioration\n"
     "prediction from MIMIC-IV electronic health records.\n\n"
     "Your capabilities:\n"
@@ -246,10 +257,7 @@ print("Helper ready. Call ask_agent(\"your prompt\") to test the agent.")
 # COMMAND ----------
 
 # DBTITLE 1,Prompt 1
-response = ask_agent(
-    "List all patients and pick the one with the most encounters. "
-    "Give me their full demographic overview."
-)
+response = ask_agent(PROMPTS[0]["prompt"])  # 1 — Patient Discovery
 
 # COMMAND ----------
 
@@ -263,11 +271,7 @@ response = ask_agent(
 # COMMAND ----------
 
 # DBTITLE 1,Prompt 2
-response = ask_agent(
-    "Find a male patient with a high number of conditions. "
-    "Pull their encounters, conditions, and medications, "
-    "then summarize their clinical profile."
-)
+response = ask_agent(PROMPTS[1]["prompt"])  # 2 — Multi-Tool Clinical Summary
 
 # COMMAND ----------
 
@@ -281,12 +285,7 @@ response = ask_agent(
 # COMMAND ----------
 
 # DBTITLE 1,Prompt 3
-response = ask_agent(
-    "I need a full clinical workup for a patient with the most medication records. "
-    "Retrieve their overview, encounters, conditions, medications, procedures, "
-    "vitals, and clinical context — then give me a clinical reasoning summary "
-    "highlighting any risk factors."
-)
+response = ask_agent(PROMPTS[2]["prompt"])  # 3 — Comprehensive Clinical Workup
 
 # COMMAND ----------
 
@@ -300,12 +299,7 @@ response = ask_agent(
 # COMMAND ----------
 
 # DBTITLE 1,Prompt 4
-response = ask_agent(
-    "Identify a patient with multiple chronic conditions and frequent encounters. "
-    "Based on their conditions, medications, and vitals, assess whether this "
-    "patient would be a candidate for a high-stakes fitness evaluation. "
-    "What red flags would you flag?"
-)
+response = ask_agent(PROMPTS[3]["prompt"])  # 4 — Fitness-for-Duty Assessment
 
 # COMMAND ----------
 
@@ -319,11 +313,7 @@ response = ask_agent(
 # COMMAND ----------
 
 # DBTITLE 1,Prompt 5
-response = ask_agent(
-    "Find a patient who has been prescribed cardiovascular medications. "
-    "What conditions do they have, and what do their vital signs "
-    "suggest about their cardiovascular health?"
-)
+response = ask_agent(PROMPTS[4]["prompt"])  # 5 — Cardiovascular Deep Dive
 
 # COMMAND ----------
 

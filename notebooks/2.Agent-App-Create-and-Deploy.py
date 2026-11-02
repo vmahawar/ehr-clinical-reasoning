@@ -12,6 +12,7 @@
 # MAGIC > The Databricks CLI is not supported from notebook shells on serverless compute, so this notebook uses the SDK (`w.apps.*`) instead of `databricks bundle deploy`.
 # MAGIC
 # MAGIC * Snapshot mode: every run deploys a fresh snapshot of `/Workspace/.../clinfit-agent/` (includes `app.yaml` + DAB `databricks.yml`)
+# MAGIC * Config-driven (idempotent): `app.yaml` + `databricks.yml` are **rendered from `*.template` files** (step 1a) from `config.yaml` on every run — no environment value (app name, catalog, schemas, model service, backing model, experiment) is hardcoded in the app folder
 # MAGIC * Compute: `app_compute_size` from config (default MEDIUM)
 # MAGIC * Resources (11): AI Gateway model service (EXECUTE), MLflow experiment (CAN_EDIT), 7 UC tool functions from the tools schema (EXECUTE), gold `patient_overview` table (SELECT), SQL warehouse (CAN_USE)
 # MAGIC
@@ -46,7 +47,10 @@ init()  # Injects CATALOG, GOLD, TOOLS, BASE_PATH (= project root), WAREHOUSE_ID
 
 # ── App configuration (from config.yaml) ──────────────────
 APP_NAME = cfg.get("app_name", "clinfit-agent")
-APP_DESCRIPTION = "ClinFit-Agent — multi-agent clinical reasoning and fitness assessment from MIMIC-IV EHRs"
+# From config.yaml (app_description) — rendered into databricks.yml too, so the
+# DAB description and the live app description stay identical. First run after
+# this change patches the existing app's description to match (one-time reconcile).
+APP_DESCRIPTION = cfg.get("app_description", "clinfit-agent: Clinical reasoning and fitness assessment from MIMIC-IV EHRs")
 APP_SOURCE = f"{BASE_PATH}/{APP_NAME}"          # DAB project folder (app.yaml + databricks.yml + source) — derived from app_name
 APP_COMPUTE_SIZE = cfg.get("app_compute_size", "MEDIUM")
 
@@ -63,6 +67,74 @@ print(f"Serving endpoint:{SERVING_ENDPOINT}")
 print(f"Experiment:      {cfg['experiment_name']}")
 print(f"Gold schema:     {GOLD}")
 print(f"Warehouse ID:    {WAREHOUSE_ID}")
+
+# COMMAND ----------
+
+# DBTITLE 1,Render App Source from Templates
+# MAGIC %md
+# MAGIC ## 1a. Render App Source from Templates
+# MAGIC
+# MAGIC `app.yaml`, `databricks.yml`, and `chat.html` in the app source folder are **generated files** — every environment value flows in from `config.yaml` via the bundled `*.template` files, exactly like the dashboard's template pattern. Rendered on every run **before deploy** (idempotent — skipped if unchanged), so renaming anything in `config.yaml` (app name, display name, catalog, schemas, model service, backing model, experiment) propagates automatically, and a fresh workspace needs zero manual edits to the app folder.
+# MAGIC
+# MAGIC | Token | Replaced with (from `config.yaml`) |
+# MAGIC | --- | --- |
+# MAGIC | `{{app_name}}` / `{{app_name_underscore}}` | `app_name` (hyphen / underscore form) |
+# MAGIC | `{{app_display_name}}` | `app_display_name` — UI branding in chat.html (title, wordmark, welcome, footer) |
+# MAGIC | `{{catalog}}` | `catalog` |
+# MAGIC | `{{gold_schema}}` / `{{tools_schema}}` | `schemas.gold` / `schemas.tools` |
+# MAGIC | `{{model_service_schema}}` / `{{model_service_name}}` | the AI Gateway model service |
+# MAGIC | `{{backing_model}}` | `model_service_destination` — change to swap LLMs |
+# MAGIC | `{{experiment_name}}` | `experiment_name` (basename — the DAB resource name) |
+# MAGIC | `{{app_description}}` | `app_description` |
+
+# COMMAND ----------
+
+# DBTITLE 1,Render App Source from Templates
+# ── Render app.yaml / databricks.yml from templates (idempotent) ──
+# Templates keep environment values out of the app source folder; every
+# run re-renders the two files from config.yaml before the deploy below.
+import os
+import yaml
+
+APP_TOKENS = {
+    "{{app_name}}": cfg["app_name"],                                 # clinfit-agent
+    "{{app_name_underscore}}": cfg["app_name"].replace("-", "_"),   # clinfit_agent
+    "{{app_display_name}}": cfg.get("app_display_name", cfg["app_name"]),  # ClinFit Agent — UI branding
+    "{{catalog}}": CATALOG,                                          # healthcare
+    "{{gold_schema}}": GOLD_SCHEMA,                                  # bare schema names (no catalog)
+    "{{tools_schema}}": TOOLS_SCHEMA,
+    "{{model_service_schema}}": cfg["model_service_schema"],
+    "{{model_service_name}}": cfg["model_service_name"],
+    "{{experiment_name}}": cfg["experiment_name"].split("/")[-1],    # basename — DAB resource name
+    "{{backing_model}}": cfg.get("model_service_destination", "models/system.ai.llama-4-maverick"),
+    "{{app_description}}": APP_DESCRIPTION,
+}
+
+RENDERED_FILES = ["app.yaml", "databricks.yml", "chat.html"]   # <file>.template → <file>, inside APP_SOURCE
+
+for _rel in RENDERED_FILES:
+    _tpl_path = os.path.join(APP_SOURCE, f"{_rel}.template")
+    _out_path = os.path.join(APP_SOURCE, _rel)
+    if not os.path.exists(_tpl_path):
+        raise FileNotFoundError(f"Template missing: {_tpl_path} — restore it from the repo.")
+    with open(_tpl_path) as f:
+        _tpl = f.read()
+    _rendered = _tpl
+    for _tok, _val in APP_TOKENS.items():
+        _rendered = _rendered.replace(_tok, str(_val))
+    assert "{{" not in _rendered, f"unresolved token in {_rel}.template"
+    if _rel.endswith((".yml", ".yaml")):
+        yaml.safe_load(_rendered)  # rendered YAML must parse (chat.html is not YAML)
+    if os.path.exists(_out_path):
+        with open(_out_path) as f:
+            if f.read() == _rendered:
+                print(f"  ✓ {_rel} up to date (no config drift)")
+                continue
+    with open(_out_path, "w") as f:
+        f.write(_rendered)
+    print(f"  ✓ rendered {_rel} from {_rel}.template")
+
+print("\nApp source rendered from config.yaml — app.yaml / databricks.yml are generated files.")
 
 # COMMAND ----------
 

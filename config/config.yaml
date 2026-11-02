@@ -9,6 +9,7 @@
 #   {app_name_underscore} → underscore form (Unity Catalog: tables, services)
 # Databricks App names allow only lowercase alphanumerics + hyphens.
 app_name: clinfit-agent
+app_display_name: "ClinFit Agent"   # UI branding — rendered into chat.html by notebook 2
 
 # ── Unity Catalog ──────────────────────────────────────────
 catalog: healthcare
@@ -47,11 +48,18 @@ dataset_path: dataset/fhir
 # Full name is derived: {catalog}.{model_service_schema}.{model_service_name}
 model_service_schema: agent_services
 model_service_name: "{app_name_underscore}_llm"  # clinfit_agent_llm
+# Backing model the service routes to — change this to swap the LLM (must
+# support the manual JSON tool-call loop; see agent.py).
+model_service_destination: "models/system.ai.llama-4-maverick"
 
 # ── ClinFit-Agent Databricks App ─────────────────────
 # Created/deployed by 2.Agent-App-Create-and-Deploy via the
 # Python SDK (the Databricks CLI is not supported from notebook
 # shells). App name must be workspace-unique (see app_name at the top).
+# app.yaml + databricks.yml are RENDERED from *.template files in the app
+# folder by notebook 2 on every run — these values are the single source.
+app_description: "{app_name}: Clinical reasoning and fitness assessment from MIMIC-IV EHRs"
+app_compute_size: "MEDIUM"
 
 # ── Agent Intelligence Dashboard ──────────────────────
 # AI/BI dashboard made available by 5.Agent-Intelligence-Dashboard

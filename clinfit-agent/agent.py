@@ -25,7 +25,9 @@ if experiment_id:
 
 ws = WorkspaceClient()
 
-AGENT_NAME = "clinfit-agent"
+# Injected by app.yaml (rendered from config.yaml by notebook 2) — falls back
+# for local/offline runs where the app.yaml env is not present.
+AGENT_NAME = os.getenv("APP_NAME", "clinfit-agent")
 
 # --- Build tool descriptions for the system prompt ----------------------
 _tool_lines = []
@@ -36,7 +38,7 @@ TOOL_LIST_TEXT = "\n".join(_tool_lines)
 
 # --- Build the system prompt --------------------------------------------
 _BASE_INSTRUCTIONS = (
-    "You are clinfit-agent, an autonomous clinical reasoning assistant\n"
+    f"You are {AGENT_NAME}, an autonomous clinical reasoning assistant\n"
     "for longitudinal patient fitness assessment and health deterioration\n"
     "prediction from MIMIC-IV electronic health records.\n\n"
     "Your capabilities:\n"
@@ -100,7 +102,7 @@ async def _llm_chat(messages):
 
 
 @mlflow.trace(
-    name="clinfit_agent_run",
+    name=f"{AGENT_NAME.replace('-', '_')}_run",
     span_type="AGENT",
     attributes={"agent_name": AGENT_NAME},
 )

@@ -1,0 +1,43 @@
+# ============================================================================
+# ClinFit-Agent — shared test prompts (single source for both consumers)
+# ============================================================================
+# Used by:
+#   * 3.Agent-Prompt-Testing — interactive runs via ask_agent()
+#   * 4.Agent-Evaluation   — `tools` feeds the expected_tools expectation,
+#                            which the custom Tool Call Accuracy scorer
+#                            matches on the EXACT prompt string. Keep the
+#                            prompt text byte-stable when editing structure.
+# Edit this file to add/change/remove test prompts — both notebooks follow;
+# no prompt text is duplicated in any notebook.
+# ============================================================================
+
+prompts:
+  - name: patient-discovery
+    title: Patient Discovery
+    description: Asks the agent to list all patients, pick the one with the most encounters, and return their demographic overview. Tests basic tool selection and patient ID retrieval.
+    tools: [list_all_patients, get_patient_overview]
+    prompt: "List all patients and pick the one with the most encounters. Give me their full demographic overview."
+
+  - name: multi-tool-clinical-summary
+    title: Multi-Tool Clinical Summary
+    description: Finds a male patient with many conditions, then pulls encounters, conditions, and medications to build a clinical profile. Tests multi-round tool calling (3-4 tool rounds).
+    tools: [list_all_patients, get_patient_encounters, get_patient_conditions, get_patient_medications]
+    prompt: "Find a male patient with a high number of conditions. Pull their encounters, conditions, and medications, then summarize their clinical profile."
+
+  - name: comprehensive-clinical-workup
+    title: Comprehensive Clinical Workup
+    description: Full clinical workup on a high-medication patient. Stresses the tool-calling loop to its max (MAX_TOOL_ROUNDS=8) and tests clinical reasoning over aggregated gold-layer data.
+    tools: [list_all_patients, get_patient_overview, get_patient_encounters, get_patient_conditions, get_patient_medications, get_patient_procedures, get_patient_vitals, get_clinical_context]
+    prompt: "I need a full clinical workup for a patient with the most medication records. Retrieve their overview, encounters, conditions, medications, procedures, vitals, and clinical context — then give me a clinical reasoning summary highlighting any risk factors."
+
+  - name: fitness-for-duty-assessment
+    title: Fitness-for-Duty Assessment
+    description: Aligns with the MedAgent thesis direction — assesses fitness for a high-stakes evaluation based on chronic conditions, medications, and vitals. Tests clinical reasoning and risk flagging.
+    tools: [list_all_patients, get_patient_conditions, get_patient_medications, get_patient_vitals, get_patient_encounters]
+    prompt: "Identify a patient with multiple chronic conditions and frequent encounters. Based on their conditions, medications, and vitals, assess whether this patient would be a candidate for a high-stakes fitness evaluation. What red flags would you flag?"
+
+  - name: cardiovascular-deep-dive
+    title: Cardiovascular Deep Dive
+    description: Domain-specific reasoning — finds a patient on cardiovascular medications and correlates conditions and vital signs for a cardiovascular health assessment.
+    tools: [list_all_patients, get_patient_medications, get_patient_conditions, get_patient_vitals]
+    prompt: "Find a patient who has been prescribed cardiovascular medications. What conditions do they have, and what do their vital signs suggest about their cardiovascular health?"

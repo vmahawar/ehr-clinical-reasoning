@@ -10,7 +10,11 @@ from agent import run_agent
 app = FastAPI()
 
 CHAT_UI = Path(__file__).parent / "chat.html"
-THUMBNAIL = Path(__file__).parent.parent / "images" / "agent-thumbnail.jpg"
+# Thumbnail ships inside the app folder (clinfit-agent/images/) so it is
+# included in SNAPSHOT deployments — the workspace-level ../images folder
+# is NOT part of the deployed app. Served at both /thumbnail and
+# /images/clinfit-agent-thumbnail.png (the path chat.html references).
+THUMBNAIL = Path(__file__).parent / "images" / "clinfit-agent-thumbnail.png"
 
 
 class ChatRequest(BaseModel):
@@ -23,8 +27,9 @@ async def root():
 
 
 @app.get("/thumbnail")
+@app.get("/images/clinfit-agent-thumbnail.png")
 async def thumbnail():
-    return FileResponse(THUMBNAIL, media_type="image/jpeg")
+    return FileResponse(THUMBNAIL, media_type="image/png")
 
 
 @app.post("/invocations")

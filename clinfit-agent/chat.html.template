@@ -1,0 +1,487 @@
+<!-- Rendered into chat.html by 2.Agent-App-Create-and-Deploy on every run, from
+     config.yaml values — do not edit chat.html directly; edit chat.html.template
+     (and config.yaml) instead. Mirrors the dashboard template pattern. -->
+<!DOCTYPE html>
+<html>
+<head>
+  <title>{{app_display_name}} — Multi-Agent Clinical Reasoning & Fitness Assessment</title>
+  <style>
+    /* ── Modern color palette ── */
+    :root {
+      --primary:       #6366F1;
+      --primary-dark:   #4F46E5;
+      --primary-light:  #818CF8;
+      --accent:         #8B5CF6;
+      --accent-light:   #A78BFA;
+      --header-bg:      linear-gradient(135deg, #312E81 0%, #4F46E5 100%);
+      --bg-main:        #F8FAFC;
+      --bg-gradient:    linear-gradient(180deg, #F8FAFC 0%, #EEF2FF 100%);
+      --text-dark:      #1E293B;
+      --text-muted:     #64748B;
+      --border:         #E2E8F0;
+      --border-strong:  #CBD5E1;
+      --surface:       #FFFFFF;
+      --surface-alt:    #F1F5F9;
+      --shadow-sm:      0 1px 2px rgba(0,0,0,0.05);
+      --shadow-md:      0 4px 12px rgba(0,0,0,0.08);
+      --shadow-lg:      0 8px 24px rgba(0,0,0,0.12);
+      --user-bubble:    linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%);
+      --send-grad:      linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+      --send-hover:     linear-gradient(135deg, #4F46E5 0%, #4338CA 100%);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg-gradient);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ── Header / nav bar ── */
+    header {
+      width: 100%;
+      background: var(--header-bg);
+      padding: 0 32px;
+      height: 60px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      box-shadow: 0 4px 20px rgba(79, 70, 229, 0.25);
+      backdrop-filter: blur(10px);
+    }
+
+    /* ── Databricks Academy SVG logo ── */
+    .db-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+    .db-logo img {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid rgba(255,255,255,0.2);
+    }
+    .db-logo-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1;
+    }
+    .db-logo-text .wordmark {
+      font-size: 19px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: -0.3px;
+    }
+    .db-logo-text .academy {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--primary-light);
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    /* ── Main chat container ── */
+    main {
+      width: 100%;
+      flex: 1;
+      min-height: 0;
+      padding: 20px 20px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .chat-title {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .chat-title h1 {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-dark);
+      letter-spacing: -0.5px;
+    }
+    .chat-title p {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* ── Message window ── */
+    #messages {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+      box-shadow: var(--shadow-md);
+    }
+
+    /* Scrollbar styling */
+    #messages::-webkit-scrollbar { width: 6px; }
+    #messages::-webkit-scrollbar-track { background: var(--surface-alt); border-radius: 4px; }
+    #messages::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
+    #messages::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+    .msg { display: flex; }
+    .user  { justify-content: flex-end; }
+    .agent { justify-content: flex-start; }
+
+    .user span {
+      background: var(--user-bubble);
+      color: #ffffff;
+      padding: 12px 16px;
+      border-radius: 18px 18px 4px 18px;
+      max-width: 75%;
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: break-word;
+      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
+    }
+
+    .agent span {
+      background: var(--surface-alt);
+      color: var(--text-dark);
+      border: 1px solid var(--border);
+      padding: 12px 16px;
+      border-radius: 18px 18px 18px 4px;
+      max-width: 75%;
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: break-word;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* ── Greeting message icon + text layout ── */
+    .greeting-content {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .greeting-content img {
+      width: 48px;
+      height: 48px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    /* Thinking indicator */
+    .agent.thinking span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+    .dot-flashing {
+      display: inline-flex;
+      gap: 4px;
+    }
+    .dot-flashing span {
+      width: 6px; height: 6px;
+      background: var(--primary);
+      border-radius: 50%;
+      animation: blink 1.2s infinite;
+      padding: 0; border: none;
+    }
+    .dot-flashing span:nth-child(2) { animation-delay: .2s; }
+    .dot-flashing span:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink {
+      0%, 80%, 100% { opacity: .2; }
+      40% { opacity: 1; }
+    }
+
+    /* ── Input row ── */
+    #input-row {
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    /* ── Suggested prompts ── */
+    #suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .suggestion-chip {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 8px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all .2s;
+      box-shadow: var(--shadow-sm);
+      white-space: nowrap;
+    }
+    .suggestion-chip:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: rgba(99, 102, 241, 0.05);
+      transform: translateY(-1px);
+    }
+
+    #input {
+      flex: 1;
+      padding: 14px 18px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      font-size: 14px;
+      color: var(--text-dark);
+      background: var(--surface);
+      outline: none;
+      transition: border-color .2s, box-shadow .2s;
+      box-shadow: var(--shadow-sm);
+    }
+    #input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.12);
+    }
+    #input::placeholder { color: var(--text-muted); }
+
+    #send {
+      padding: 14px 26px;
+      background: var(--send-grad);
+      color: #ffffff;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: .3px;
+      transition: background .2s, transform .1s, box-shadow .2s;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
+    }
+    #send:hover:not(:disabled) {
+      background: var(--send-hover);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(99, 102, 241, 0.5);
+    }
+    #send:active:not(:disabled) { transform: translateY(0); }
+    #send:disabled {
+      background: var(--border-strong);
+      cursor: default;
+      transform: none;
+      box-shadow: none;
+    }
+
+    /* ── Footer note ── */
+    .footer-note {
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-top: 2px;
+      line-height: 1.6;
+      flex-shrink: 0;
+    }
+    .footer-note .footer-title {
+      font-weight: 600;
+      color: var(--text-dark);
+    }
+    .footer-note .footer-sub {
+      opacity: 0.8;
+    }
+    .footer-note a { color: var(--primary); text-decoration: none; font-weight: 500; }
+    .footer-note a:hover { text-decoration: underline; }
+
+    /* ── Markdown rendering in agent messages ── */
+    .agent span h1, .agent span h2, .agent span h3,
+    .agent span h4, .agent span h5, .agent span h6 {
+      margin: 10px 0 6px 0; line-height: 1.3; color: var(--text-dark);
+    }
+    .agent span h2 { font-size: 15px; font-weight: 700; }
+    .agent span h3 { font-size: 14px; font-weight: 600; }
+    .agent span p { margin: 6px 0; }
+    .agent span ul, .agent span ol {
+      margin: 6px 0 6px 20px; padding: 0;
+    }
+    .agent span li { margin-bottom: 4px; }
+    .agent span code {
+      background: rgba(0,0,0,0.06); padding: 2px 5px;
+      border-radius: 4px; font-family: 'Menlo','Consolas',monospace;
+      font-size: 12px;
+    }
+    .agent span pre {
+      background: #1E1B3A; color: #C7D2FE; padding: 14px 16px;
+      border-radius: 10px; overflow-x: auto; margin: 8px 0;
+      font-size: 12px; line-height: 1.5;
+      border: 1px solid rgba(99, 102, 241, 0.2);
+    }
+    .agent span pre code {
+      background: none; padding: 0; color: inherit;
+    }
+    .agent span strong { font-weight: 600; }
+    .agent span em { font-style: italic; }
+    .agent span blockquote {
+      border-left: 3px solid var(--primary-light); margin: 8px 0;
+      padding: 4px 12px; color: var(--text-muted);
+    }
+    .agent span hr {
+      border: none; border-top: 1px solid var(--border); margin: 10px 0;
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+
+  <!-- ── Header ── -->
+  <header>
+    <a class="db-logo" href="#">
+      <!-- Official Databricks symbol -->
+      <img src="../images/clinfit-agent-thumbnail.png" alt="{{app_display_name}}" />
+      <span class="db-logo-text">
+        <span class="wordmark">{{app_display_name}}</span>
+        <span class="academy">Multi-Agent Clinical Reasoning & Fitness Assessment</span>
+      </span>
+    </a>
+  </header>
+
+  <!-- ── Chat UI ── -->
+  <main>
+    <div id="messages">
+      <!-- Seed greeting -->
+      <div class="msg agent">
+        <span>
+          <span class="greeting-content">
+            <img src="../images/clinfit-agent-thumbnail.png" alt="{{app_display_name}}" />
+            Welcome to {{app_display_name}}! I can help you analyze patient clinical data from MIMIC-IV, assess physiological fitness, and identify health deterioration patterns. How can I help you today?
+          </span>
+        </span>
+      </div>
+    </div>
+
+    <div id="input-row">
+      <input id="input" type="text" placeholder="Ask about a patient's clinical history…" autofocus />
+      <button id="send" onclick="send()">
+        <!-- send arrow icon -->
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+        Send
+      </button>
+    </div>
+
+    <div id="suggestions">
+      <div class="suggestion-chip" onclick="useSuggestion('List all patients and their encounter counts')">📋 List all patients</div>
+      <div class="suggestion-chip" onclick="useSuggestion('Give me a full clinical workup for the patient with the most medications')">🩺 Full clinical workup</div>
+      <div class="suggestion-chip" onclick="useSuggestion('Summarize the clinical profile of a male patient with many conditions')">👤 Clinical profile summary</div>
+      <div class="suggestion-chip" onclick="useSuggestion('Assess fitness for a patient with multiple chronic conditions')">💪 Fitness assessment</div>
+      <div class="suggestion-chip" onclick="useSuggestion('Review cardiovascular health for a patient on heart medications')">❤️ Cardiovascular review</div>
+      <div class="suggestion-chip" onclick="useSuggestion('Identify patients at risk of health deterioration')">⚠️ Risk deterioration check</div>
+    </div>
+
+    <p class="footer-note">
+      <span class="footer-title">{{app_display_name}}</span> &mdash; Multi-Agent Clinical Reasoning &amp; Physiological Fitness Assessment on MIMIC-IV EHRs<br>
+      <span class="footer-sub">Built with <a href="https://www.databricks.com/" target="_blank">Databricks</a> AI/BI &amp; Lakeflow &middot; MIMIC-IV dataset &middot; For research and educational use</span>
+    </p>
+  </main>
+
+  <script>
+    const history = [];
+
+    async function send() {
+      const input  = document.getElementById("input");
+      const sendBtn = document.getElementById("send");
+      const text   = input.value.trim();
+      if (!text) return;
+
+      addMessage("user", text);
+      history.push({ role: "user", content: text });
+      input.value = "";
+      sendBtn.disabled = true;
+
+      // Thinking indicator
+      const thinkingId = addThinking();
+
+      try {
+        const res = await fetch("/invocations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: history })
+        });
+        const data = await res.json();
+        const reply = data.output;
+
+        removeThinking(thinkingId);
+        addMessage("agent", reply);
+        history.push({ role: "assistant", content: reply });
+      } catch (err) {
+        removeThinking(thinkingId);
+        addMessage("agent", "⚠️ Something went wrong. Please try again.");
+      }
+
+      sendBtn.disabled = false;
+      input.focus();
+    }
+
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      const span = document.createElement("span");
+      if (role === "agent") {
+        span.innerHTML = marked.parse(text);
+      } else {
+        span.textContent = text;
+      }
+      div.appendChild(span);
+      const msgs = document.getElementById("messages");
+      msgs.appendChild(div);
+      msgs.scrollTop = msgs.scrollHeight;
+    }
+
+    function addThinking() {
+      const id = "thinking-" + Date.now();
+      const div = document.createElement("div");
+      div.className = "msg agent thinking";
+      div.id = id;
+      div.innerHTML = `<span>Thinking <span class="dot-flashing"><span></span><span></span><span></span></span></span>`;
+      const msgs = document.getElementById("messages");
+      msgs.appendChild(div);
+      msgs.scrollTop = msgs.scrollHeight;
+      return id;
+    }
+
+    function removeThinking(id) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+
+    function useSuggestion(prompt) {
+      const input = document.getElementById("input");
+      input.value = prompt;
+      input.focus();
+    }
+
+    document.getElementById("input").addEventListener("keydown", e => {
+      if (e.key === "Enter") send();
+    });
+  </script>
+
+</body>
+</html>

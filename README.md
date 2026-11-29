@@ -6,7 +6,7 @@ The project is fully **config-driven**: `config/config.yaml` is the single sourc
 
 ![ClinFit Agent](screenshots/clinfit-agent-thumbnail.png)
 
-This README follows the execution order of the project itself: **dataset → configuration → one-time setup → the job and its six tasks** (ETL → exploration → app deploy → prompt testing → evaluation → dashboard).
+This README follows the execution order of the project itself: **dataset → configuration → one-time setup → the job and its six tasks** (ETL → exploration → app deploy → prompt testing → evaluation → dashboard) — and ends with **one-time teardown**.
 
 ## Contents
 
@@ -23,13 +23,15 @@ This README follows the execution order of the project itself: **dataset → con
     * [Task 5 — `agent_evaluation` (MLflow GenAI)](#task-5--agent_evaluation-4agent-evaluation)
     * [Task 6 — `create_dashboard` (AI/BI)](#task-6--create_dashboard-5create-dashboard)
 6. [Getting started (with prerequisites)](#getting-started)
-7. [How to extend](#how-to-extend)
+7. [One-time teardown — `0.Environment-Cleanup`](#one-time-teardown--0environment-cleanup)
+8. [How to extend](#how-to-extend)
 
 ## Project structure
 
 | Path | Purpose |
 | --- | --- |
 | `0.Environment-Setup` | One-time setup notebook (project root): creates the UC catalog, schemas, and raw volume; creates/resets the end-to-end job with its file-arrival trigger; verifies the SDP pipeline; seeds the volume with the bundled dataset
+| `0.Environment-Cleanup` | One-time teardown notebook (project root): the setup's mirror in reverse — removes the job + trigger, pipeline, app, model service, dashboard, catalog (CASCADE), and MLflow experiment; safe `DRY_RUN` preview by default
 | `config/config.yaml` | Single source of truth — `app_name` anchors every derived name (schemas, tables, app, model service, dashboard, job, pipeline, experiment), plus backing LLM, compute size, and UI branding
 | `setup/setup.py` | Shared config loader: `init()` injects CATALOG/GOLD/TOOLS/BASE_PATH/WAREHOUSE_ID into every notebook; `get_schema()`; `load_prompts()` |
 | `setup/prompts.yaml` | The 5 test prompts + expected tools — single source shared by `3.Agent-Prompt-Testing` and `4.Agent-Evaluation`
@@ -126,7 +128,7 @@ Runs once per workspace and is itself fully config-driven — every name it crea
 * seeds the volume with any missing files from `dataset/fhir/`
 * verifies everything: file count, trigger, and that every task notebook path exists
 
-It is idempotent: re-running it after a config or notebook-name change simply resets the environment to match. If a job task later fails with `Unable to access the notebook ...`, the task's notebook path does not match a notebook in `notebooks/` — check the *Verify Setup* output, fix the name, and re-run `0.Environment-Setup` to reset the job.
+It is idempotent: re-running it after a config or notebook-name change simply resets the environment to match. If a job task later fails with `Unable to access the notebook ...`, the task's notebook path does not match a notebook in `notebooks/` — check the *Verify Setup* output, fix the name, and re-run `0.Environment-Setup` to reset the job. To tear the environment down instead, run `0.Environment-Cleanup` (see [One-time teardown](#one-time-teardown--0environment-cleanup)).
 
 ## The end-to-end job — `clinfit-agent-end-to-end-job`
 
@@ -259,6 +261,26 @@ Renders `dashboard/clinfit-agent-dashboard.template.json` with config values and
 2. **Run `0.Environment-Setup` (once per workspace)** — run all cells top to bottom. It creates the UC objects, the job (with trigger), verifies the pipeline, and seeds the volume.
 3. **The pipeline runs automatically** — the dataset seed triggers the first end-to-end run: ETL → exploration → app deploy → prompt testing → evaluation → dashboard. Grab the app URL from the `agent_app_deploy` task output (or the Apps UI).
 4. **Monitor** — the job URL printed by setup (or Jobs & Pipelines → `clinfit-agent-end-to-end-job`). Use **Run now** for ad hoc runs, **Repair run** to rerun failed tasks. Change the model, branding, or any name in `config.yaml`, then rerun the job — everything downstream follows.
+5. **Tear down (optional)** — when you no longer need the environment, run `0.Environment-Cleanup`: `DRY_RUN = True` first previews every deletion (with IDs), `DRY_RUN = False` executes it. Project files are never touched, so `0.Environment-Setup` can rebuild everything at any time.
+
+## One-time teardown — `0.Environment-Cleanup`
+
+The setup's mirror in reverse: removes everything `0.Environment-Setup` and its end-to-end job deployed, in dependency order —
+
+1. **End-to-end job** (deleted first, so its **file-arrival trigger** can't fire mid-cleanup; deletion cancels active runs)
+2. **SDP pipeline** `clinfit-agent-pipeline`
+3. **Databricks App** `clinfit-agent`
+4. **AI Gateway model service** `healthcare.agent_services.clinfit_agent_llm`
+5. **AI/BI dashboard** `clinfit-agent-dashboard` (trashed, then its workspace node hard-deleted so the name is freed)
+6. **Catalog** `healthcare` (CASCADE — schemas, medallion tables, the 7 tool functions, the eval log, and the raw volume with its seeded files)
+7. **MLflow experiment** (soft-deleted — runs and traces stay recoverable from the experiment trash)
+
+Like the setup it is fully config-driven (every name from `config.yaml`) and idempotent — each step reports *already clean* when its resource is gone, so re-running it is safe. Two safety properties:
+
+* **`DRY_RUN = True` by default** — every step previews exactly what it would delete, with IDs; set `DRY_RUN = False` to actually delete
+* **Workspace files are never touched** — the project folder (code, `config.yaml`, bundled `dataset/fhir/`, dashboard template) survives, so `0.Environment-Setup` rebuilds everything from scratch afterwards
+
+Run it when no job or pipeline run is in flight.
 
 ## How to extend
 

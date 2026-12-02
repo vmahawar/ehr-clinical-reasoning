@@ -24,6 +24,7 @@ This README follows the execution order of the project itself: **dataset → con
     * [Task 6 — `create_dashboard` (AI/BI)](#task-6--create_dashboard-5create-dashboard)
 6. [Getting started (with prerequisites)](#getting-started)
 7. [How to extend](#how-to-extend)
+8. [Resources and links](#resources-and-links)
 
 ## Project structure
 
@@ -277,3 +278,23 @@ Every extension point is anchored to a single file. Because every task is idempo
 | Skip EDA on re-runs | `run_settings.skip_eda: true` in `config/config.yaml` | Next run skips `data_exploration` |
 
 Two caveats carried over from the task sections: keep prompt strings byte-stable if you rely on historical tool-call-accuracy matches (see Task 5), and `agent.py` / `ehr_tools.py` / `server.py` themselves stay static — they read environment values from the env vars injected by the rendered `app.yaml`, so prefer config over code edits.
+
+## Resources and links
+
+| Resource | Link |
+| --- | --- |
+| Source repository | [vmahawar/ehr-clinical-reasoning](https://github.com/vmahawar/ehr-clinical-reasoning) |
+| Bundled FHIR dataset | [dataset/fhir](https://github.com/vmahawar/ehr-clinical-reasoning/tree/main/dataset/fhir) |
+| MIMIC-IV demo (CSV, open 100-patient subset) | [PhysioNet dataset page](https://physionet.org/content/mimic-iv-demo/2.2/) |
+| MIMIC-IV demo (FHIR, open 100-patient subset) | [PhysioNet FHIR dataset page](https://physionet.org/content/mimic-iv-fhir-demo/2.1.0/) |
+| Full MIMIC-IV v3.1 (credentialed) | [PhysioNet dataset page](https://physionet.org/content/mimiciv/) |
+| PhysioNet profile and credentialing | [physionet.org](https://physionet.org/) |
+| CITI human-subjects training | [citiprogram.org](https://citiprogram.org/) |
+
+### Video presentation and demo
+
+GitHub sanitizes YouTube `<iframe>` embeds in README files, so these linked thumbnails open the videos on YouTube rather than playing inline on the GitHub page.
+
+| Presentation | Demo |
+| --- | --- |
+| [![Watch the video presentation](https://img.youtube.com/vi/EoEZ35BWH5U/hqdefault.jpg)](https://youtu.be/EoEZ35BWH5U) | [![Watch the project demo](https://img.youtube.com/vi/DexdMJivpqo/hqdefault.jpg)](https://youtu.be/DexdMJivpqo) |

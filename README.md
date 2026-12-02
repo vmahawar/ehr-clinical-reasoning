@@ -4,7 +4,9 @@ End-to-end Databricks project that builds a medallion (Bronze / Silver / Gold) l
 
 The project is fully **config-driven**: `config/config.yaml` is the single source of truth. No environment value is hardcoded in any notebook, SQL file, or the app folder — generated files (app `app.yaml` / `databricks.yml`, the chat UI, the dashboard definition) are rendered from `*.template` sources, and shared assets (test prompts, tool functions, eval log) live in the project and are consumed by every notebook.
 
-![ClinFit Agent](screenshots/clinfit-agent-thumbnail.png)
+<p align="center">
+  <img src="screenshots/clinfit-agent-thumbnail.png" alt="ClinFit Agent" width="198" height="200">
+</p>
 
 This README follows the execution order of the project itself: **dataset → configuration → one-time setup → the job and its six tasks** (ETL → exploration → app deploy → prompt testing → evaluation → dashboard) — and ends with **one-time teardown**.
 

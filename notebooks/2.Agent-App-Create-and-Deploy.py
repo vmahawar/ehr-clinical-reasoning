@@ -103,6 +103,7 @@ APP_TOKENS = {
     "{{catalog}}": CATALOG,                                          # healthcare
     "{{gold_schema}}": GOLD_SCHEMA,                                  # bare schema names (no catalog)
     "{{tools_schema}}": TOOLS_SCHEMA,
+    "{{warehouse_id}}": WAREHOUSE_ID,  # injected by setup.init() — config.yaml `warehouse_id` else auto-detected
     "{{model_service_schema}}": cfg["model_service_schema"],
     "{{model_service_name}}": cfg["model_service_name"],
     "{{experiment_name}}": cfg["experiment_name"].split("/")[-1],    # basename — DAB resource name

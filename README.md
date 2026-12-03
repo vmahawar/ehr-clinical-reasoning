@@ -321,4 +321,4 @@ GitHub sanitizes YouTube `<iframe>` embeds in README files, so these linked thum
 
 | Presentation | Demo |
 | --- | --- |
-| [![Watch the video presentation](https://img.youtube.com/vi/EoEZ35BWH5U/hqdefault.jpg)](https://youtu.be/EoEZ35BWH5U) | [![Watch the project demo](https://img.youtube.com/vi/DexdMJivpqo/hqdefault.jpg)](https://youtu.be/DexdMJivpqo) |
+| [![Watch the video presentation](https://img.youtube.com/vi/EoEZ35BWH5U/hqdefault.jpg)](https://youtu.be/g0ThqXjFsJc) | [![Watch the project demo](https://img.youtube.com/vi/DexdMJivpqo/hqdefault.jpg)](https://youtu.be/DexdMJivpqo) |
